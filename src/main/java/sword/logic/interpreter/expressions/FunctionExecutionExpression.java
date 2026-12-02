@@ -62,8 +62,22 @@ public final class FunctionExecutionExpression implements Expression {
             return null;
         }
         else if (resolvedExpressions.get(mFunction) instanceof FunctionType funcType) {
-            // TODO: We should narrow the resulting type based on the given parameters
-            return funcType.getResultType();
+            final int paramCount = funcType.getParameterTypes().size();
+            if (paramCount != mParameters.size()) {
+                throw new SemanticErrorException("Expected " + paramCount + " parameters, but " + mParameters.size() + " found", mOpenParentheses.getLine(), mOpenParentheses.getColumn());
+            }
+            else {
+                for (int paramIndex = 0; paramIndex < paramCount; paramIndex++) {
+                    final Type funcParamType = funcType.getParameterTypes().valueAt(paramIndex);
+                    final Type actualParamType = resolvedExpressions.get(mParameters.valueAt(paramIndex));
+                    if (!funcParamType.canFit(actualParamType)) {
+                        throw new SemanticErrorException("Expected type " + funcParamType + " for parameter " + (paramIndex + 1) + ", but it has type " + actualParamType, mOpenParentheses.getLine(), mOpenParentheses.getColumn());
+                    }
+                }
+
+                // TODO: We should narrow the resulting type based on the given parameters
+                return funcType.getResultType();
+            }
         }
         else {
             throw new SemanticErrorException("Expected function", mOpenParentheses.getLine(), mOpenParentheses.getColumn());
