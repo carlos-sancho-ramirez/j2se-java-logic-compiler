@@ -158,22 +158,22 @@ public final class Main {
                 System.err.println("Unexpected end of file " + parameters.sourceFilePath + ". " + e.getMessage());
             }
             catch (SyntaxErrorException e) {
-                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + " " + e.getLine() + ":" + e.getColumn());
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
             catch (SemanticErrorException e) {
-                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + " " + e.getLine() + ":" + e.getColumn());
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
             catch (UnresolvedReferenceException e) {
-                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + " " + e.getLine() + ":" + e.getColumn());
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
             catch (IOException e) {
                 System.err.println("Unable to read file " + parameters.sourceFilePath);
             }
             catch (UnresolvedTypeReferenceException e) {
-                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + " " + e.getLine() + ":" + e.getColumn());
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
             catch (UnresolvedEnumValueException e) {
-                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + " " + e.getLine() + ":" + e.getColumn());
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
         }
     }
