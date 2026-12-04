@@ -5,15 +5,16 @@ public final class Main {
     private static int failureCount = 0;
 
     private static void testOk(ImmutableIntList code, String expected) {
-        final Result result = Output.disasmInstruction(code);
+        final ErrorResultOrValidResult result = Output.disasmInstruction(code);
 
-        if (result.isValid()) {
-            if (expected.equals(result.getMessage())) {
-                System.out.println("  * Ok: " + result.getMessage());
+        if (result instanceof ValidResult) {
+            final String actualMessage = result.getMessage();
+            if (expected.equals(actualMessage)) {
+                System.out.println("  * Ok: " + actualMessage);
                 passedCount++;
             }
             else {
-                System.out.println("  * Failure: Expected '" + expected + "' but it was '" + result.getMessage() + "'");
+                System.out.println("  * Failure: Expected '" + expected + "' but it was '" + actualMessage + "'");
                 failureCount++;
             }
         }
