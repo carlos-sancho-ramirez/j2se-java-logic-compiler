@@ -57,8 +57,8 @@ public final class JavaClassReference implements JavaType, JavaImportableReferen
         return new JavaEnum(this, modifiers);
     }
 
-    public JavaInterface newInterface(ImmutableList<JavaInterface> extendingInterfaces, int modifiers) {
-        return new JavaInterface(this, extendingInterfaces, modifiers);
+    public JavaInterface newInterface(ImmutableList<String> genericTypeNames, ImmutableList<JavaInterface> extendingInterfaces, int modifiers) {
+        return new JavaInterface(this, genericTypeNames, extendingInterfaces, modifiers);
     }
 
     @Override

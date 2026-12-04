@@ -7,6 +7,7 @@ import sword.logic.compiler.generator.java.types.JavaType;
 import java.util.Objects;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
+import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
 import static sword.logic.compiler.PreconditionUtils.ensureValidState;
 
 public final class JavaInterface implements JavaClass {
@@ -18,6 +19,7 @@ public final class JavaInterface implements JavaClass {
     }
 
     private final JavaClassReference mReference;
+    private final ImmutableList<String> mGenericTypeNames;
     private final ImmutableList<JavaInterface> mExtendingInterfaces;
     private final int mModifiers;
 
@@ -25,11 +27,14 @@ public final class JavaInterface implements JavaClass {
 
     JavaInterface(
             JavaClassReference reference,
+            ImmutableList<String> genericTypeNames,
             ImmutableList<JavaInterface> extendingInterfaces,
             int modifiers) {
-        ensureNonNull(reference, extendingInterfaces);
+        ensureNonNull(reference, genericTypeNames, extendingInterfaces);
+        ensureValidArguments(genericTypeNames.allMatch(a -> a.length() > 0) && genericTypeNames.toSet().size() == genericTypeNames.size());
         ensureValidState(extendingInterfaces.toSet().size() == extendingInterfaces.size() && extendingInterfaces.allMatch(Objects::nonNull));
         mReference = reference;
+        mGenericTypeNames = genericTypeNames;
         mExtendingInterfaces = extendingInterfaces;
         mModifiers = modifiers;
     }
@@ -37,6 +42,10 @@ public final class JavaInterface implements JavaClass {
     @Override
     public JavaClassReference getReference() {
         return mReference;
+    }
+
+    public ImmutableList<String> getGenericTypeNames() {
+        return mGenericTypeNames;
     }
 
     public ImmutableList<JavaInterface> getExtendingInterfaces() {

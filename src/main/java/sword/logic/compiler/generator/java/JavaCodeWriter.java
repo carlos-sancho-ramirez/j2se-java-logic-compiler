@@ -30,6 +30,13 @@ public final class JavaCodeWriter {
 
         classSignature.append("interface ").append(javaClass.getName());
 
+        if (!javaClass.getGenericTypeNames().isEmpty()) {
+            classSignature
+                    .append("<")
+                    .append(javaClass.getGenericTypeNames().reduce((a, b) -> a + ", " + b))
+                    .append(">");
+        }
+
         if (!javaClass.getExtendingInterfaces().isEmpty()) {
             classSignature.append(" extends ").append(javaClass.getExtendingInterfaces()
                     .map(JavaInterface::getName)
