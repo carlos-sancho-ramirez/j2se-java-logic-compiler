@@ -74,7 +74,7 @@ public final class IfExpression implements Expression {
                     return result;
                 }
                 else {
-                    throw new SemanticErrorException("Incompatible types", mThenToken.getLine(), mThenToken.getColumn());
+                    throw new SemanticErrorException("Unable to determine the resulting type of the if expression. Incompatible types between branches", mIfToken.getLine(), mIfToken.getColumn());
                 }
             }
             else {
