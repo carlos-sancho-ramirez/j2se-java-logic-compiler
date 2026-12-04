@@ -5,6 +5,8 @@ import sword.collections.MutableList;
 import sword.logic.compiler.generator.java.statements.JavaStatement;
 import sword.logic.compiler.generator.java.types.JavaType;
 
+import java.util.Objects;
+
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
 import static sword.logic.compiler.PreconditionUtils.ensureValidState;
 
@@ -21,21 +23,31 @@ public final class JavaNormalClass implements JavaClass {
     }
 
     private final JavaClassReference mReference;
+    private final ImmutableList<JavaInterface> mImplementingInterfaces;
     private final int mModifiers;
 
     private final MutableList<JavaField> mAddedFields = MutableList.empty();
     private final MutableList<JavaConstructor> mAddedConstructors = MutableList.empty();
     private final MutableList<JavaMethod> mAddedMethods = MutableList.empty();
 
-    JavaNormalClass(JavaClassReference reference, int modifiers) {
-        ensureNonNull(reference);
+    JavaNormalClass(
+            JavaClassReference reference,
+            ImmutableList<JavaInterface> implementingInterfaces,
+            int modifiers) {
+        ensureNonNull(reference, implementingInterfaces);
+        ensureValidState(implementingInterfaces.toSet().size() == implementingInterfaces.size() && implementingInterfaces.allMatch(Objects::nonNull));
         mReference = reference;
+        mImplementingInterfaces = implementingInterfaces;
         mModifiers = modifiers;
     }
 
     @Override
     public JavaClassReference getReference() {
         return mReference;
+    }
+
+    public ImmutableList<JavaInterface> getImplementingInterfaces() {
+        return mImplementingInterfaces;
     }
 
     @Override
@@ -118,6 +130,7 @@ public final class JavaNormalClass implements JavaClass {
     public boolean equals(Object obj) {
         return this == obj || obj instanceof JavaNormalClass that &&
                 mReference.equals(that.mReference) &&
+                mImplementingInterfaces.equals(that.mImplementingInterfaces) &&
                 mModifiers == that.mModifiers;
     }
 }

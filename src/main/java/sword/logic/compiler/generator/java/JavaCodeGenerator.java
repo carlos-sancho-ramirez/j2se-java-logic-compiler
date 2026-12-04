@@ -12,12 +12,14 @@ import sword.collections.MutableList;
 import sword.collections.MutableMap;
 import sword.collections.MutableSet;
 import sword.collections.Set;
+import sword.collections.SortUtils;
 import sword.logic.compiler.IntegerLiteralOperations;
 import sword.logic.compiler.generator.java.entities.JavaClass;
 import sword.logic.compiler.generator.java.entities.JavaClassReference;
 import sword.logic.compiler.generator.java.entities.JavaConstructor;
 import sword.logic.compiler.generator.java.entities.JavaEnum;
 import sword.logic.compiler.generator.java.entities.JavaField;
+import sword.logic.compiler.generator.java.entities.JavaInterface;
 import sword.logic.compiler.generator.java.entities.JavaMethod;
 import sword.logic.compiler.generator.java.entities.JavaMethodReference;
 import sword.logic.compiler.generator.java.entities.JavaNormalClass;
@@ -96,6 +98,7 @@ import sword.logic.types.FunctionParameter;
 import sword.logic.types.FunctionType;
 import sword.logic.types.IntType;
 import sword.logic.types.RegisterType;
+import sword.logic.types.RegisterUnionType;
 import sword.logic.types.Type;
 import sword.logic.types.TypeConstants;
 
@@ -276,6 +279,44 @@ public final class JavaCodeGenerator {
         return resultMap.toImmutable();
     }
 
+    private ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> buildRegisterUnionsMap(
+            JavaPackage javaPackage,
+            Map<RegisterType.Definition, JavaClassReference> registerMap,
+            Set<JavaClassReference> inUse) {
+        final MutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> resultMap = MutableHashMap.empty();
+        for (Type type : mTypeMap) {
+            if (type instanceof RegisterUnionType regUnion) {
+                final ImmutableHashSet<RegisterType.Definition> regDefs = regUnion.getRegisters().map(RegisterType::getDefinition).toSet();
+                if (!resultMap.containsKey(regDefs)) {
+                    final String desiredName = regDefs
+                            .map(d -> registerMap.get(d).getName())
+                            .sort(SortUtils::compareCharSequenceByUnicode)
+                            .reduce((a, b) -> a + "Or" + b);
+                    if (resultMap.anyMatch(ref -> ref.getName().equals(desiredName)) || inUse.anyMatch(ref -> ref.getName().equals(desiredName))) {
+                        final int retrials = 100;
+                        int i;
+                        for (i = 2; i < retrials; i++) {
+                            final String newProposedName = desiredName + i;
+                            if (resultMap.allMatch(ref -> !ref.getName().equals(newProposedName)) && inUse.allMatch(ref -> !ref.getName().equals(newProposedName))) {
+                                resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                                break;
+                            }
+                        }
+
+                        if (i == retrials) {
+                            throw new RuntimeException("Unable to find a suitable class name for register union");
+                        }
+                    }
+                    else {
+                        resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                    }
+                }
+            }
+        }
+
+        return resultMap.toImmutable();
+    }
+
     private static final class MethodFinder {
         private final ImmutableMap<TypeDefinitionStatement, JavaEnum> mDeclaredEnums;
         private final ImmutableMap<TypeDefinitionStatement, JavaConstructor> mDeclaredRegisterConstructors;
@@ -419,12 +460,13 @@ public final class JavaCodeGenerator {
             JavaNormalClass javaClass,
             ImmutableSet<ConstantDefinitionStatement> statements,
             Map<EnumType.Definition, JavaClassReference> definedEnums,
-            Map<RegisterType.Definition, JavaClassReference> definedRegisters) {
+            Map<RegisterType.Definition, JavaClassReference> definedRegisters,
+            Map<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> definedRegisterUnions) {
         final MutableHashMap<FunctionDefinitionExpression, JavaMethodReference> resultMap = MutableHashMap.empty();
         for (ConstantDefinitionStatement statement : statements) {
             final FunctionDefinitionExpression funcDef = (FunctionDefinitionExpression) statement.getExpression();
-            final ImmutableList<JavaType> paramTypes = funcDef.getParameters().map(p -> transformToJavaType(p.getType(), definedEnums, definedRegisters));
-            final JavaType returnType = transformToJavaType(mTypeMap.get(funcDef.getBody()), definedEnums, definedRegisters);
+            final ImmutableList<JavaType> paramTypes = funcDef.getParameters().map(p -> transformToJavaType(p.getType(), definedEnums, definedRegisters, definedRegisterUnions));
+            final JavaType returnType = transformToJavaType(mTypeMap.get(funcDef.getBody()), definedEnums, definedRegisters, definedRegisterUnions);
             final JavaMethodReference desiredReference = javaClass.newMethodReference(statement.getName(), paramTypes, returnType);
             if (resultMap.anyMatch(ref -> ref.equals(desiredReference))) {
                 final int retrials = 100;
@@ -452,7 +494,8 @@ public final class JavaCodeGenerator {
     private JavaType transformToJavaType(
             Type type,
             Map<EnumType.Definition, JavaClassReference> definedEnums,
-            Map<RegisterType.Definition, JavaClassReference> definedRegisters) {
+            Map<RegisterType.Definition, JavaClassReference> definedRegisters,
+            Map<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> definedRegisterUnions) {
         if (type instanceof EnumType enumType) {
             if (enumType.isBooleanType()) {
                 return JavaBooleanType.getInstance();
@@ -476,14 +519,14 @@ public final class JavaCodeGenerator {
             }
             else {
                 return mListClassReference.newGenericClassReference(new ImmutableList.Builder<JavaType>()
-                        .append(transformToJavaType(arrayType.getItemType(), definedEnums, definedRegisters))
+                        .append(transformToJavaType(arrayType.getItemType(), definedEnums, definedRegisters, definedRegisterUnions))
                         .build());
             }
         }
         else if (type instanceof FunctionType funcType) {
             final ImmutableList<JavaType> types = funcType.getParameterTypes()
-                    .map(t -> transformToJavaType(t, definedEnums, definedRegisters))
-                    .append(transformToJavaType(funcType.getResultType(), definedEnums, definedRegisters));
+                    .map(t -> transformToJavaType(t, definedEnums, definedRegisters, definedRegisterUnions))
+                    .append(transformToJavaType(funcType.getResultType(), definedEnums, definedRegisters, definedRegisterUnions));
 
             final ImmutableList.Builder<JavaType> genericsBuilder = new ImmutableList.Builder<>();
             for (JavaType t : types) {
@@ -512,6 +555,9 @@ public final class JavaCodeGenerator {
         else if (type instanceof RegisterType regType) {
             return definedRegisters.get(regType.getDefinition());
         }
+        else if (type instanceof RegisterUnionType regUnionType) {
+            return definedRegisterUnions.get(regUnionType.getRegisters().map(RegisterType::getDefinition).toSet());
+        }
         else {
             throw new UnsupportedOperationException("Unimplemented");
         }
@@ -522,17 +568,20 @@ public final class JavaCodeGenerator {
         private final ImmutableMap<ConstantDefinitionStatement, MethodFinder.ScopeDefinitions> mMethodScopeDefinitions;
         private final ImmutableMap<EnumType.Definition, JavaClassReference> mDefinedEnums;
         private final ImmutableMap<RegisterType.Definition, JavaClassReference> mDefinedRegisters;
+        private final ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> mDefinedRegisterUnions;
 
         Generation(
                 ImmutableMap<TypeDefinitionStatement, JavaEnum> declaredEnums,
                 ImmutableMap<ConstantDefinitionStatement, MethodFinder.ScopeDefinitions> methodScopeDefinitions,
                 ImmutableMap<EnumType.Definition, JavaClassReference> definedEnums,
-                ImmutableMap<RegisterType.Definition, JavaClassReference> definedRegisters) {
-            ensureNonNull(declaredEnums, methodScopeDefinitions, definedEnums, definedRegisters);
+                ImmutableMap<RegisterType.Definition, JavaClassReference> definedRegisters,
+                ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> definedRegisterUnions) {
+            ensureNonNull(declaredEnums, methodScopeDefinitions, definedEnums, definedRegisters, definedRegisterUnions);
             mDeclaredEnums = declaredEnums;
             mMethodScopeDefinitions = methodScopeDefinitions;
             mDefinedEnums = definedEnums;
             mDefinedRegisters = definedRegisters;
+            mDefinedRegisterUnions = definedRegisterUnions;
         }
 
         private JavaExpression generateExpression(
@@ -561,7 +610,7 @@ public final class JavaCodeGenerator {
                         generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
             }
             else if (expression instanceof ArrayConstructionExpression exp) {
-                return new JavaArrayConstructionExpression(transformToJavaType(((ArrayType) mTypeMap.get(exp)).getItemType(), mDefinedEnums, mDefinedRegisters), exp.getValues().map(e -> generateExpression(e, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)));
+                return new JavaArrayConstructionExpression(transformToJavaType(((ArrayType) mTypeMap.get(exp)).getItemType(), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions), exp.getValues().map(e -> generateExpression(e, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)));
             }
             else if (expression instanceof ArrayValueAtExpression exp) {
                 return new JavaArrayValueAtExpression(
@@ -744,14 +793,14 @@ public final class JavaCodeGenerator {
                 for (Statement statement : exp.getStatements()) {
                     if (statement instanceof ConstantDefinitionStatement constDef) {
                         if (constDef.getExpression() instanceof IfExpression) {
-                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters));
+                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions));
                             builder.append(new JavaConstantDeclarationStatement(variable));
                             for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, constDef.getName())) {
                                 builder.append(st);
                             }
                         }
                         else if (!(constDef.getExpression() instanceof FunctionDefinitionExpression)) {
-                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters));
+                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions));
                             builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)));
                         }
                     }
@@ -837,14 +886,14 @@ public final class JavaCodeGenerator {
                 for (Statement statement : exp.getStatements()) {
                     if (statement instanceof ConstantDefinitionStatement constDef) {
                         if (constDef.getExpression() instanceof IfExpression) {
-                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters));
+                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions));
                             builder.append(new JavaConstantDeclarationStatement(variable));
                             for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope, constDef.getName())) {
                                 builder.append(st);
                             }
                         }
                         else {
-                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters));
+                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions));
                             builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope)));
                         }
                     }
@@ -902,6 +951,9 @@ public final class JavaCodeGenerator {
         final ImmutableMap<RegisterType.Definition, JavaClassReference> allRegisters = buildRegistersMap(javaPackage, allTypeDefinitionStatements, inUse);
         inUse.addAll(allRegisters.toList());
 
+        final ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> allRegisterUnions = buildRegisterUnionsMap(javaPackage, allRegisters, inUse);
+        inUse.addAll(allRegisterUnions.toList());
+
         final MutableMap<TypeDefinitionStatement, JavaEnum> allEnumClasses = MutableHashMap.empty();
         for (TypeDefinitionStatement statement : allTypeDefinitionStatements) {
             if (statement.getType() instanceof EnumType enumType) {
@@ -917,20 +969,87 @@ public final class JavaCodeGenerator {
             }
         }
 
+        final MutableMap<ImmutableHashSet<RegisterType.Definition>, JavaInterface> allRegisterUnionInterfaces = MutableHashMap.empty();
+        if (!allRegisterUnions.isEmpty()) {
+            final int max = allRegisterUnions.keySet().mapToInt(set -> set.size()).max();
+            for (int i = max; i > 1; i--) {
+                final int targetSize = i;
+                for (ImmutableHashSet<RegisterType.Definition> regDefs : allRegisterUnions.keySet().filter(set -> set.size() == targetSize)) {
+                    final ImmutableList<JavaInterface> extendingInterfaces = allRegisterUnionInterfaces.keySet()
+                            .filter(k -> regDefs.allMatch(k::contains))
+                            .map(allRegisterUnionInterfaces::get)
+                            // TODO: Ensure chain of inheritance
+                            .toImmutable();
+
+                    // TODO: This should be public only if the union should be accessible from outside the package,
+                    //  mainly is explicitly declared public or takes part of the type of any public constant
+                    final int modifiers = JavaInterface.Modifiers.PUBLIC;
+                    final JavaInterface interf = allRegisterUnions.get(regDefs).newInterface(extendingInterfaces, modifiers);
+
+                    final ImmutableMap<String, Type> commonFields = regDefs.map(RegisterType.Definition::getFields).reduce((aFields, bFields) -> {
+                        final ImmutableHashMap.Builder<String, Type> builder = new ImmutableHashMap.Builder<>();
+                        for (String propertyName : aFields.keySet()) {
+                            if (bFields.containsKey(propertyName)) {
+                                builder.put(propertyName, aFields.get(propertyName).getUnion(bFields.get(propertyName)));
+                            }
+                        }
+
+                        return builder.build();
+                    });
+
+                    for (Map.Entry<String, Type> fieldEntry : commonFields.entries()) {
+                        final JavaType propertyType = transformToJavaType(fieldEntry.value(), allEnums, allRegisters, allRegisterUnions);
+                        final boolean isBooleanProperty = propertyType == JavaBooleanType.getInstance();
+                        final String getterMethodName = mCodeStyleForRegister.getterName(fieldEntry.key(), isBooleanProperty);
+                        interf.addMethodReference(getterMethodName, ImmutableList.empty(), propertyType);
+                    }
+
+                    allRegisterUnionInterfaces.put(regDefs, interf);
+                }
+            }
+        }
+        ensureValidState(allRegisterUnions.size() == allRegisterUnionInterfaces.size());
+
         final MutableList<JavaNormalClass> allNormalClasses = MutableList.empty();
         final MutableMap<TypeDefinitionStatement, JavaConstructor> allRegisterConstructors = MutableHashMap.empty();
         for (TypeDefinitionStatement statement : allTypeDefinitionStatements) {
             if (statement.getType() instanceof RegisterType regType) {
                 final RegisterType.Definition regDef = regType.getDefinition();
+                ImmutableSet<ImmutableHashSet<RegisterType.Definition>> holders = allRegisterUnionInterfaces.keySet()
+                        .filter(k -> k.contains(regDef))
+                        .toImmutable();
+                boolean somethingRemoved = true;
+                while (somethingRemoved) {
+                    somethingRemoved = false;
+                    final int count = holders.size();
+                    outerLoop:
+                    for (int i = 0; i < count; i++) {
+                        final ImmutableHashSet<RegisterType.Definition> a = holders.valueAt(i);
+                        for (int j = i + 1; j < count; j++) {
+                            final ImmutableHashSet<RegisterType.Definition> b = holders.valueAt(j);
+                            if (a.size() > b.size() && a.allMatch(b::contains)) {
+                                holders = holders.removeAt(i);
+                                somethingRemoved = true;
+                                break outerLoop;
+                            }
+                            else if (a.size() < b.size() && b.allMatch(a::contains)) {
+                                holders = holders.removeAt(j);
+                                somethingRemoved = true;
+                            }
+                        }
+                    }
+                }
+
+                final ImmutableList<JavaInterface> implementingInterfaces = holders.map(allRegisterUnionInterfaces::get);
                 final JavaClassReference classRef = allRegisters.get(regDef);
                 final int classModifiers = statement.isPublic()? JavaNormalClass.Modifiers.PUBLIC | JavaNormalClass.Modifiers.FINAL : JavaNormalClass.Modifiers.FINAL;
-                final JavaNormalClass cls = classRef.newClass(classModifiers);
+                final JavaNormalClass cls = classRef.newClass(implementingInterfaces, classModifiers);
                 allNormalClasses.append(cls);
 
                 for (Map.Entry<String, Type> fieldEntry : regDef.getFields().entries()) {
                     final String fieldName = mCodeStyleForRegister.propertyName(fieldEntry.key());
                     final int modifiers = JavaField.Modifiers.PRIVATE | JavaField.Modifiers.FINAL;
-                    final JavaType propertyType = transformToJavaType(fieldEntry.value(), allEnums, allRegisters);
+                    final JavaType propertyType = transformToJavaType(fieldEntry.value(), allEnums, allRegisters, allRegisterUnions);
                     cls.addField(fieldName, propertyType, modifiers);
 
                     final boolean isBooleanProperty = propertyType == JavaBooleanType.getInstance();
@@ -942,7 +1061,7 @@ public final class JavaCodeGenerator {
                 }
 
                 final ImmutableList<JavaVariable> constructorParameters = regDef.getFields().entries().map(fieldEntry ->
-                        new JavaVariable(fieldEntry.key(), transformToJavaType(fieldEntry.value(), allEnums, allRegisters)));
+                        new JavaVariable(fieldEntry.key(), transformToJavaType(fieldEntry.value(), allEnums, allRegisters, allRegisterUnions)));
                 final JavaReferenceExpression thisExpression = new JavaReferenceExpression("this");
                 final ImmutableList<JavaStatement> constructorStatements = regDef.getFields().entries().map(fieldEntry ->
                         new JavaAssignmentStatement(new JavaFieldAccessExpression(thisExpression, fieldEntry.key()), new JavaReferenceExpression(fieldEntry.key())));
@@ -951,14 +1070,14 @@ public final class JavaCodeGenerator {
             }
         }
 
-        final JavaNormalClass outputClass = mOutputClassRef.newClass(JavaNormalClass.Modifiers.PUBLIC | JavaNormalClass.Modifiers.FINAL);
+        final JavaNormalClass outputClass = mOutputClassRef.newClass(ImmutableList.empty(), JavaNormalClass.Modifiers.PUBLIC | JavaNormalClass.Modifiers.FINAL);
         allNormalClasses.append(outputClass);
 
         final MethodFinder methodFinder = new MethodFinder(allEnumClasses.toImmutable(), allRegisterConstructors.toImmutable());
         final ImmutableMap<ConstantDefinitionStatement, MethodFinder.ScopeDefinitions> allStatementMethods = methodFinder.findAllMethods(statements, ImmutableHashSet.empty(), ImmutableHashMap.empty());
-        final ImmutableMap<FunctionDefinitionExpression, JavaMethodReference> allMethods = buildMethodsMap(outputClass, allStatementMethods.keySet(), allEnums, allRegisters);
+        final ImmutableMap<FunctionDefinitionExpression, JavaMethodReference> allMethods = buildMethodsMap(outputClass, allStatementMethods.keySet(), allEnums, allRegisters, allRegisterUnions);
 
-        final Generation generation = new Generation(allEnumClasses.toImmutable(), allStatementMethods, allEnums.toImmutable(), allRegisters.toImmutable());
+        final Generation generation = new Generation(allEnumClasses.toImmutable(), allStatementMethods, allEnums, allRegisters, allRegisterUnions);
         for (Statement statement : statements) {
             if (statement instanceof ConstantDefinitionStatement constDef && constDef.getExpression() instanceof FunctionDefinitionExpression funcDef) {
                 final JavaMethodReference methodRef = allMethods.get(funcDef);
@@ -974,6 +1093,10 @@ public final class JavaCodeGenerator {
         final ImmutableSet.Builder<JavaClass> builder = new ImmutableHashSet.Builder<>();
         for (JavaEnum enumClass : allEnumClasses) {
             builder.add(enumClass);
+        }
+
+        for (JavaInterface cls : allRegisterUnionInterfaces) {
+            builder.add(cls);
         }
 
         for (JavaNormalClass cls : allNormalClasses) {

@@ -1,7 +1,9 @@
 package sword.logic.types;
 
 import sword.collections.ImmutableHashMap;
+import sword.collections.ImmutableHashSet;
 import sword.collections.ImmutableMap;
+import sword.collections.ImmutableSet;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
 import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
@@ -34,28 +36,49 @@ public final class RegisterType implements Type {
         Type apply(Type a, Type b);
     }
 
-    private Type performOperation(Type other, Operation operation) {
-        if (other instanceof RegisterType that && mDefinition == that.mDefinition) {
-            final ImmutableMap<String, Type> thisFields = getFields();
-            final ImmutableMap<String, Type> thatFields = that.getFields();
-            final ImmutableHashMap.Builder<String, Type> builder = new ImmutableHashMap.Builder<>();
-            for (String fieldName : thisFields.keySet()) {
-                final Type thisFieldType = thisFields.get(fieldName);
-                final Type thatFieldType = thatFields.get(fieldName);
+    private Type performOperation(RegisterType that, Operation operation) {
+        final ImmutableMap<String, Type> thisFields = getFields();
+        final ImmutableMap<String, Type> thatFields = that.getFields();
+        final ImmutableHashMap.Builder<String, Type> builder = new ImmutableHashMap.Builder<>();
+        for (String fieldName : thisFields.keySet()) {
+            final Type thisFieldType = thisFields.get(fieldName);
+            final Type thatFieldType = thatFields.get(fieldName);
 
-                final Type newType = operation.apply(thisFieldType, thatFieldType);
-                if (newType == null) {
-                    return null;
-                }
-                else if (!newType.equals(mDefinition.mFields.get(fieldName))) {
-                    builder.put(fieldName, newType);
-                }
+            final Type newType = operation.apply(thisFieldType, thatFieldType);
+            if (newType == null) {
+                return null;
             }
+            else if (!newType.equals(mDefinition.mFields.get(fieldName))) {
+                builder.put(fieldName, newType);
+            }
+        }
 
-            final ImmutableMap<String, Type> newRestrictedFields = builder.build();
-            return newRestrictedFields.equalMap(mRestrictedFields)? this :
-                    newRestrictedFields.equalMap(that.mRestrictedFields)? other :
-                            new RegisterType(mDefinition, newRestrictedFields);
+        final ImmutableMap<String, Type> newRestrictedFields = builder.build();
+        return newRestrictedFields.equalMap(mRestrictedFields)? this :
+                newRestrictedFields.equalMap(that.mRestrictedFields)? that :
+                        new RegisterType(mDefinition, newRestrictedFields);
+    }
+
+    @Override
+    public Type getUnion(Type other) {
+        if (other instanceof RegisterType that) {
+            return (mDefinition == that.mDefinition)? performOperation(that, Type::getUnion) :
+                    new RegisterUnionType(new ImmutableHashSet.Builder<RegisterType>()
+                        .add(this)
+                        .add(that)
+                        .build());
+        }
+        else if (other instanceof RegisterUnionType that) {
+            final ImmutableSet<RegisterType> thatRegs = that.getRegisters();
+            final int index = thatRegs.indexWhere(r -> r.getDefinition() == mDefinition);
+            if (index >= 0) {
+                final RegisterType oldReg = thatRegs.valueAt(index);
+                final RegisterType newReg = (RegisterType) getUnion(oldReg);
+                return (oldReg == newReg)? that : new RegisterUnionType(thatRegs.removeAt(index).add(newReg));
+            }
+            else {
+                return new RegisterUnionType(thatRegs.add(this));
+            }
         }
         else {
             return null;
@@ -63,13 +86,9 @@ public final class RegisterType implements Type {
     }
 
     @Override
-    public Type getUnion(Type other) {
-        return performOperation(other, Type::getUnion);
-    }
-
-    @Override
     public Type getIntersection(Type other) {
-        return performOperation(other, Type::getIntersection);
+        return (other instanceof RegisterType that && mDefinition == that.mDefinition)?
+                performOperation(that, Type::getIntersection) : null;
     }
 
     @Override

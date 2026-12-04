@@ -8,10 +8,12 @@ import sword.logic.compiler.generator.java.entities.JavaClass;
 import sword.logic.compiler.generator.java.entities.JavaConstructor;
 import sword.logic.compiler.generator.java.entities.JavaEnum;
 import sword.logic.compiler.generator.java.entities.JavaField;
+import sword.logic.compiler.generator.java.entities.JavaImportableReference;
+import sword.logic.compiler.generator.java.entities.JavaInterface;
 import sword.logic.compiler.generator.java.entities.JavaMethod;
+import sword.logic.compiler.generator.java.entities.JavaMethodReference;
 import sword.logic.compiler.generator.java.entities.JavaNormalClass;
 import sword.logic.compiler.generator.java.entities.JavaPackage;
-import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 import sword.logic.compiler.generator.java.statements.JavaStatement;
 
 import java.io.File;
@@ -20,6 +22,52 @@ import java.io.IOException;
 import java.io.PrintWriter;
 
 public final class JavaCodeWriter {
+    private void writeInterfaceSource(PrintWriter out, JavaInterface javaClass) {
+        final StringBuilder classSignature = new StringBuilder();
+        if (javaClass.isPublic()) {
+            classSignature.append("public ");
+        }
+
+        classSignature.append("interface ").append(javaClass.getName());
+
+        if (!javaClass.getExtendingInterfaces().isEmpty()) {
+            classSignature.append(" extends ").append(javaClass.getExtendingInterfaces()
+                    .map(JavaInterface::getName)
+                    .reduce((a, b) -> a + ", " + b));
+        }
+
+        classSignature.append(" {");
+        out.println(classSignature);
+
+        final Formatter classFormatter = new JavaDefaultFormatter().increaseIndentation();
+        final ImmutableSet<JavaImportableReference> importedClassReferences = new ImmutableHashSet.Builder<JavaImportableReference>()
+                .add(JavaPackage.createPackage("java").newSubpackage("lang").newWildcardReference())
+                .add(javaClass.getPackage().newWildcardReference())
+                .build();
+
+        for (JavaMethodReference method : javaClass.getMethods()) {
+            final StringBuilder methodSignature = new StringBuilder(classFormatter.getIndentation());
+            out.println(methodSignature
+                    .append(method.getReturnType().getTypeText(importedClassReferences))
+                    .append(" ")
+                    .append(method.getName())
+                    .append("(")
+                    .append(method.getParameters().indexes()
+                            .map(index -> method.getParameters().valueAt(index).getTypeText(importedClassReferences) + " param" + (index + 1))
+                            .reduce((a, b) -> a + ", " + b, ""))
+                    .append(");"));
+        }
+
+        out.println("}");
+    }
+
+    private boolean isMethodImplementation(JavaMethodReference methodRef, ImmutableList<JavaInterface> implementingInterfaces) {
+        // This is currently checking if method names and parameters, but return types are ignored
+        // TODO: Check return types to determine if this method is an implementation or not
+        return implementingInterfaces.anyMatch(interf -> interf.getMethods().anyMatch(interfMethod -> methodRef.getName().equals(interfMethod.getName()) && methodRef.getParameters().equals(interfMethod.getParameters())) ||
+                isMethodImplementation(methodRef, interf.getExtendingInterfaces()));
+    }
+
     private void writeNormalClassSource(PrintWriter out, JavaNormalClass javaClass) {
         final StringBuilder classSignature = new StringBuilder();
         if (javaClass.isPublic()) {
@@ -30,7 +78,18 @@ public final class JavaCodeWriter {
             classSignature.append("final ");
         }
 
-        out.println(classSignature.append("class ").append(javaClass.getName()).append(" {"));
+        classSignature.append("class ")
+                .append(javaClass.getName());
+
+        if (!javaClass.getImplementingInterfaces().isEmpty()) {
+            classSignature.append(" implements ").append(javaClass.getImplementingInterfaces()
+                    .map(JavaInterface::getName)
+                    .reduce((a, b) -> a + ", " + b));
+        }
+
+        classSignature.append(" {");
+        out.println(classSignature);
+
         final Formatter classFormatter = new JavaDefaultFormatter().increaseIndentation();
         final ImmutableSet<JavaImportableReference> importedClassReferences = new ImmutableHashSet.Builder<JavaImportableReference>()
                 .add(JavaPackage.createPackage("java").newSubpackage("lang").newWildcardReference())
@@ -94,6 +153,11 @@ public final class JavaCodeWriter {
         }
 
         for (JavaMethod method : javaClass.getMethods()) {
+            out.println();
+            if (isMethodImplementation(method.getReference(), javaClass.getImplementingInterfaces())) {
+                out.println(classFormatter.getIndentation() + "@Override");
+            }
+
             final StringBuilder methodSignature = new StringBuilder(classFormatter.getIndentation());
             if (method.isPublic()) {
                 methodSignature.append("public ");
@@ -113,7 +177,6 @@ public final class JavaCodeWriter {
                 methodSignature.append("final ");
             }
 
-            out.println();
             out.println(methodSignature
                     .append(method.getReturnType().getTypeText(importedClassReferences))
                     .append(" ")
@@ -167,7 +230,10 @@ public final class JavaCodeWriter {
             final PrintWriter out = new PrintWriter(outStream, true);
             out.println("package " + packageStringList.reduce((a, b) -> a + "." + b) + ";");
             out.println();
-            if (javaClass instanceof JavaNormalClass cls) {
+            if (javaClass instanceof JavaInterface cls) {
+                writeInterfaceSource(out, cls);
+            }
+            else if (javaClass instanceof JavaNormalClass cls) {
                 writeNormalClassSource(out, cls);
             }
             else {

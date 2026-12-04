@@ -8,13 +8,13 @@ import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
 import static sword.logic.compiler.generator.java.entities.JavaVariable.isValidVariableName;
 
 public final class JavaMethodReference {
-    private final JavaNormalClass mClass;
+    private final JavaClass mClass;
     private final String mName;
     private final ImmutableList<JavaType> mParameters;
     private final JavaType mReturnType;
 
     public JavaMethodReference(
-            JavaNormalClass javaClass,
+            JavaClass javaClass,
             String methodName,
             ImmutableList<JavaType> parameters,
             JavaType returnType) {
@@ -26,7 +26,7 @@ public final class JavaMethodReference {
         mReturnType = returnType;
     }
 
-    public JavaNormalClass getJavaClass() {
+    public JavaClass getJavaClass() {
         return mClass;
     }
 

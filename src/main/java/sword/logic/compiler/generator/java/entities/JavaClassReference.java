@@ -49,12 +49,16 @@ public final class JavaClassReference implements JavaType, JavaImportableReferen
         return mClassName;
     }
 
-    public JavaNormalClass newClass(int modifiers) {
-        return new JavaNormalClass(this, modifiers);
+    public JavaNormalClass newClass(ImmutableList<JavaInterface> implementingInterfaces, int modifiers) {
+        return new JavaNormalClass(this, implementingInterfaces, modifiers);
     }
 
     public JavaEnum newEnum(int modifiers) {
         return new JavaEnum(this, modifiers);
+    }
+
+    public JavaInterface newInterface(ImmutableList<JavaInterface> extendingInterfaces, int modifiers) {
+        return new JavaInterface(this, extendingInterfaces, modifiers);
     }
 
     @Override
