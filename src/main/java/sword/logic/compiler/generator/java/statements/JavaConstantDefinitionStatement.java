@@ -22,6 +22,6 @@ public final class JavaConstantDefinitionStatement implements JavaStatement {
 
     @Override
     public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
-        return formatter.getIndentation() + "final " + mTarget.getType().getTypeText(importedClassReferences) + " " + mTarget.getName() + " = " + mExpression.getText(importedClassReferences) + ";";
+        return formatter.getIndentation() + "final " + mTarget.getType().getTypeText(importedClassReferences) + " " + mTarget.getName() + " = " + mExpression.getText(importedClassReferences, formatter) + ";";
     }
 }

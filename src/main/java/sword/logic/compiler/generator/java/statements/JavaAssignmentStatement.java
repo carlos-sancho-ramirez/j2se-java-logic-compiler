@@ -22,6 +22,6 @@ public final class JavaAssignmentStatement implements JavaStatement {
 
     @Override
     public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
-        return formatter.getIndentation() + mTarget.getText(importedClassReferences) + " = " + mExpression.getText(importedClassReferences) + ";";
+        return formatter.getIndentation() + mTarget.getText(importedClassReferences, formatter) + " = " + mExpression.getText(importedClassReferences, formatter) + ";";
     }
 }

@@ -1,6 +1,7 @@
 package sword.logic.compiler.generator.java.expressions;
 
 import sword.collections.ImmutableSet;
+import sword.logic.compiler.generator.Formatter;
 import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
@@ -18,8 +19,8 @@ public final class JavaTernaryExpression implements JavaExpression {
     }
 
     @Override
-    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences) {
+    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
         // TODO: Adjust parentheses
-        return "(" + mCondition.getText(importedClassReferences) + ")? " + mThenClause.getText(importedClassReferences) + " : " + mElseClause.getText(importedClassReferences);
+        return "(" + mCondition.getText(importedClassReferences, formatter) + ")? " + mThenClause.getText(importedClassReferences, formatter) + " : " + mElseClause.getText(importedClassReferences, formatter);
     }
 }

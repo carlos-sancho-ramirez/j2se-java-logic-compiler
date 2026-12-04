@@ -17,6 +17,6 @@ public final class JavaReturnStatement implements JavaStatement {
 
     @Override
     public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
-        return formatter.getIndentation() + "return " + mExpression.getText(importedClassReferences) + ";";
+        return formatter.getIndentation() + "return " + mExpression.getText(importedClassReferences, formatter) + ";";
     }
 }

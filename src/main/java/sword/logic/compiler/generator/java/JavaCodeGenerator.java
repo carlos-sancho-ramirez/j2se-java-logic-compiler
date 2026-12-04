@@ -29,6 +29,7 @@ import sword.logic.compiler.generator.java.expressions.JavaArrayConcatenationExp
 import sword.logic.compiler.generator.java.expressions.JavaArrayConstructionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaArrayLengthExpression;
 import sword.logic.compiler.generator.java.expressions.JavaArrayValueAtExpression;
+import sword.logic.compiler.generator.java.expressions.JavaComplexLambdaExpression;
 import sword.logic.compiler.generator.java.expressions.JavaDifferentFromExpression;
 import sword.logic.compiler.generator.java.expressions.JavaDivisionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaEnumValueLiteralExpression;
@@ -38,7 +39,6 @@ import sword.logic.compiler.generator.java.expressions.JavaFalseLiteralExpressio
 import sword.logic.compiler.generator.java.expressions.JavaFieldAccessExpression;
 import sword.logic.compiler.generator.java.expressions.JavaGreaterOrEqualThanExpression;
 import sword.logic.compiler.generator.java.expressions.JavaIntegerLiteralExpression;
-import sword.logic.compiler.generator.java.expressions.JavaLambdaExpression;
 import sword.logic.compiler.generator.java.expressions.JavaLowerThanExpression;
 import sword.logic.compiler.generator.java.expressions.JavaMethodExecutionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaModuleExpression;
@@ -46,6 +46,7 @@ import sword.logic.compiler.generator.java.expressions.JavaMultiplicationExpress
 import sword.logic.compiler.generator.java.expressions.JavaNewExpression;
 import sword.logic.compiler.generator.java.expressions.JavaOrExpression;
 import sword.logic.compiler.generator.java.expressions.JavaReferenceExpression;
+import sword.logic.compiler.generator.java.expressions.JavaSimpleLambdaExpression;
 import sword.logic.compiler.generator.java.expressions.JavaStringLiteralExpression;
 import sword.logic.compiler.generator.java.expressions.JavaSubtractionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaTernaryExpression;
@@ -616,9 +617,17 @@ public final class JavaCodeGenerator {
                 }
             }
             else if (expression instanceof FunctionDefinitionExpression exp) {
-                return new JavaLambdaExpression(
-                        exp.getParameters().map(FunctionParameter::getName),
-                        generateExpression(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                final boolean simpleBody = canBeResolvedToJavaExpression(exp.getBody());
+                if (simpleBody) {
+                    return new JavaSimpleLambdaExpression(
+                            exp.getParameters().map(FunctionParameter::getName),
+                            generateExpression(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                }
+                else {
+                    return new JavaComplexLambdaExpression(
+                            exp.getParameters().map(FunctionParameter::getName),
+                            generateMethodCode(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                }
             }
             else if (expression instanceof FunctionExecutionExpression exp) {
                 if (exp.getFunction() instanceof ReferenceExpression funcRef) {
@@ -771,6 +780,33 @@ public final class JavaCodeGenerator {
             }
         }
 
+        private boolean canBeResolvedToJavaExpression(Expression expression) {
+            if (expression instanceof ArrayValueAtExpression exp) {
+                return canBeResolvedToJavaExpression(exp.getArray()) && canBeResolvedToJavaExpression(exp.getIndex());
+            }
+            else if (expression instanceof FunctionExecutionExpression exp) {
+                return canBeResolvedToJavaExpression(exp.getFunction()) && exp.getParameters().allMatch(this::canBeResolvedToJavaExpression);
+            }
+            else if (expression instanceof IfExpression exp) {
+                return canBeResolvedToJavaExpression(exp.getThenClause()) && canBeResolvedToJavaExpression(exp.getElseClause());
+            }
+            else if (expression instanceof ReferenceExpression) {
+                return true;
+            }
+            else if (expression instanceof RegisterConstructionExpression exp) {
+                return exp.getStatements().allMatch(st -> st instanceof ConstantDefinitionStatement constDef && canBeResolvedToJavaExpression(constDef.getExpression()));
+            }
+            else if (expression instanceof LeftRightExpression exp) {
+                return canBeResolvedToJavaExpression(exp.getLeftExpression()) && canBeResolvedToJavaExpression(exp.getRightExpression());
+            }
+            else if (expression instanceof LiteralExpression) {
+                return true;
+            }
+            else {
+                return false;
+            }
+        }
+
         private ImmutableList<JavaStatement> generateMethodCode(
                 Expression expression,
                 Set<JavaEnum> enumsInScope,
@@ -814,7 +850,7 @@ public final class JavaCodeGenerator {
                     }
                 }
 
-                for (JavaStatement st : generateMethodCode(exp.getExpression(), enumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope)) {
+                for (JavaStatement st : generateMethodCode(exp.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope)) {
                     builder.append(st);
                 }
 

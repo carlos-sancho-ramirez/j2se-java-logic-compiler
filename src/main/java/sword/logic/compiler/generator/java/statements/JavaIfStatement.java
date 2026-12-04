@@ -21,7 +21,7 @@ public final class JavaIfStatement implements JavaStatement {
     }
 
     private String getTextNoFirstIndentation(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
-        String result = "if (" + mCondition.getText(importedClassReferences) + ") {\n";
+        String result = "if (" + mCondition.getText(importedClassReferences, formatter) + ") {\n";
         final Formatter innerFormatter = formatter.increaseIndentation();
         for (JavaStatement st : mThenStatements) {
             result += st.getText(importedClassReferences, innerFormatter) + "\n";

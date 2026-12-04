@@ -2,6 +2,7 @@ package sword.logic.compiler.generator.java.expressions;
 
 import sword.collections.ImmutableList;
 import sword.collections.ImmutableSet;
+import sword.logic.compiler.generator.Formatter;
 import sword.logic.compiler.generator.java.entities.JavaClassReference;
 import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 import sword.logic.compiler.generator.java.entities.JavaPackage;
@@ -22,11 +23,11 @@ public final class JavaStaticMethodExecutionExpression implements JavaExpression
     }
 
     @Override
-    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences) {
+    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
         final JavaPackage javaPackage = mClassReference.getPackage();
         final boolean simpleNameIsOk = importedClassReferences.anyMatch(ref -> ref == mClassReference || ref instanceof JavaWildcardReference wRef && wRef.getPackage().equals(javaPackage));
         final String className = mClassReference.getName();
         return (simpleNameIsOk? className : javaPackage.toStringList().append(className).reduce((a, b) -> a + '.' + b) + ".") +
-                mMethodName + "(" + mParameters.map(p -> p.getText(importedClassReferences)).reduce((a, b) -> a + ", " + b, "") + ")";
+                mMethodName + "(" + mParameters.map(p -> p.getText(importedClassReferences, formatter)).reduce((a, b) -> a + ", " + b, "") + ")";
     }
 }

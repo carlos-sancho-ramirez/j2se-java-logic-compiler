@@ -1,6 +1,7 @@
 package sword.logic.compiler.generator.java.expressions;
 
 import sword.collections.ImmutableSet;
+import sword.logic.compiler.generator.Formatter;
 import sword.logic.compiler.generator.java.entities.JavaEnumValue;
 import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 
@@ -15,7 +16,7 @@ public final class JavaEnumValueLiteralExpression implements JavaExpression {
     }
 
     @Override
-    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences) {
+    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
         return mEnumValue.getEnum().getName() + "." + mEnumValue.getName();
     }
 }

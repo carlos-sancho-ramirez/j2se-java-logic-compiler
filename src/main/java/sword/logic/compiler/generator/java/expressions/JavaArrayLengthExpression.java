@@ -1,6 +1,7 @@
 package sword.logic.compiler.generator.java.expressions;
 
 import sword.collections.ImmutableSet;
+import sword.logic.compiler.generator.Formatter;
 import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
@@ -14,7 +15,7 @@ public final class JavaArrayLengthExpression implements JavaExpression {
     }
 
     @Override
-    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences) {
-        return mArray.getText(importedClassReferences) + ".size()";
+    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
+        return mArray.getText(importedClassReferences, formatter) + ".size()";
     }
 }

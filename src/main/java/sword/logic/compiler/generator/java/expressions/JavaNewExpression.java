@@ -2,6 +2,7 @@ package sword.logic.compiler.generator.java.expressions;
 
 import sword.collections.ImmutableList;
 import sword.collections.ImmutableSet;
+import sword.logic.compiler.generator.Formatter;
 import sword.logic.compiler.generator.java.entities.JavaClassReference;
 import sword.logic.compiler.generator.java.entities.JavaImportableReference;
 
@@ -20,9 +21,9 @@ public final class JavaNewExpression implements JavaExpression {
     }
 
     @Override
-    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences) {
+    public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
         return "new " + mClassReference.getTypeText(importedClassReferences) + "(" + mParameters
-                .map(p -> p.getText(importedClassReferences))
+                .map(p -> p.getText(importedClassReferences, formatter))
                 .reduce((a, b) -> a + ", " + b, "") + ")";
     }
 }
