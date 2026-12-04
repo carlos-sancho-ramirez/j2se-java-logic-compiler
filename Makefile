@@ -1,7 +1,6 @@
 .PHONY: clean test
 
-test: build/disasm_x86_instruction/c/main build/disasm_x86_instruction/java/build/classes/com/example/Main.class
-	$<
+test: build/disasm_x86_instruction/java/build/classes/com/example/Main.class
 	java -cp build/disasm_x86_instruction/java/build/classes com.example.Main
 
 build/disasm_x86_instruction/java/build/classes/com/example/Main.class: build/disasm_x86_instruction/java/src/main/java/com/example/Main.java build/disasm_x86_instruction/java/src/main/java/com/example/Output.java build/disasm_x86_instruction/java/src/main/java/com/example/ImmutableList.java build/disasm_x86_instruction/java/src/main/java/com/example/ImmutableIntList.java

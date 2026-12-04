@@ -57,6 +57,17 @@ public final class Main {
         testOk(code, expected);
     }
 
+    private static void testOk(int ch0, int ch1, int ch2, int ch3, int ch4, String expected) {
+        final ImmutableIntList code = new ImmutableIntList.Builder()
+                .append(ch0)
+                .append(ch1)
+                .append(ch2)
+                .append(ch3)
+                .append(ch4)
+                .build();
+        testOk(code, expected);
+    }
+
     public static void main(String[] args) {
         testOk(0x00, 0x00, "add [bx + si], al");
         testOk(0x00, 0x01, "add [bx + di], al");
@@ -184,7 +195,9 @@ public final class Main {
         testOk(0x23, 0x77, 0x56, "and si, [bx + 0x56]");
         testOk(0x24, 0x95, "and al, 0x95");
         testOk(0x25, 0xA0, 0x9E, "and ax, 0x9EA0");
-        // TODO: Test 0x26 -> es:
+        testOk(0x26, 0x00, 0x00, "add [es: bx + si], al");
+        testOk(0x26, 0x00, 0x0E, 0x34, 0x12, "add [es: 0x1234], cl");
+        testOk(0x26, 0x21, 0x45, 0xFA, "and [es: di - 0x06], ax");
         // TODO: Test 0x27 -> daa
         testOk(0x28, 0x00, "sub [bx + si], al");
         testOk(0x28, 0x16, 0x23, 0xBC, "sub [0xBC23], dl");
@@ -198,7 +211,9 @@ public final class Main {
         testOk(0x2B, 0x77, 0x56, "sub si, [bx + 0x56]");
         testOk(0x2C, 0x95, "sub al, 0x95");
         testOk(0x2D, 0xA0, 0x9E, "sub ax, 0x9EA0");
-        // TODO: Test 0x2E -> cs:
+        testOk(0x2E, 0x00, 0x00, "add [cs: bx + si], al");
+        testOk(0x2E, 0x00, 0x0E, 0x34, 0x12, "add [cs: 0x1234], cl");
+        testOk(0x2E, 0x21, 0x45, 0x0A, "and [cs: di + 0x0A], ax");
         // TODO: Test 0x2F -> das
         testOk(0x30, 0x00, "xor [bx + si], al");
         testOk(0x30, 0x16, 0x23, 0xBC, "xor [0xBC23], dl");
@@ -212,7 +227,9 @@ public final class Main {
         testOk(0x33, 0x77, 0x56, "xor si, [bx + 0x56]");
         testOk(0x34, 0x95, "xor al, 0x95");
         testOk(0x35, 0xA0, 0x9E, "xor ax, 0x9EA0");
-        // TODO: Test 0x36 -> ss:
+        testOk(0x36, 0x00, 0x00, "add [ss: bx + si], al");
+        testOk(0x36, 0x00, 0x0E, 0x34, 0x12, "add [ss: 0x1234], cl");
+        testOk(0x36, 0x21, 0x45, 0xFA, "and [ss: di - 0x06], ax");
         // TODO: Test 0x37 -> aaa
         testOk(0x38, 0x00, "cmp [bx + si], al");
         testOk(0x38, 0x16, 0x23, 0xBC, "cmp [0xBC23], dl");
@@ -226,7 +243,8 @@ public final class Main {
         testOk(0x3B, 0x77, 0x56, "cmp si, [bx + 0x56]");
         testOk(0x3C, 0x95, "cmp al, 0x95");
         testOk(0x3D, 0xA0, 0x9E, "cmp ax, 0x9EA0");
-        // TODO: Test 0x3E -> ds:
+        testOk(0x3E, 0x02, 0x00, "add al, [ds: bx + si]");
+        testOk(0x3E, 0x00, 0x8E, 0x34, 0x12, "add [ds: bp + 0x1234], cl");
         // TODO: Test 0x3F -> aas
 
         final int allTestCount = passedCount + failureCount;
