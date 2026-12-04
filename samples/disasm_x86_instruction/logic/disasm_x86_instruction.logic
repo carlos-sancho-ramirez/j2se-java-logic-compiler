@@ -1,12 +1,14 @@
 public Byte = Int[0..255];
-public Result = {
-  valid: Boolean;
+public ErrorResult = {
+  message: String;
+};
+
+public ValidResult = {
   message: String;
 };
 
 public disasmInstruction = (code: Array[Byte]) -> {
-  error = (msg: String) -> Result {
-    valid = FALSE;
+  error = (msg: String) -> ErrorResult {
     message = msg;
   };
 
@@ -63,8 +65,7 @@ public disasmInstruction = (code: Array[Byte]) -> {
     toByteHexLiteral = (x: Byte) -> "0x" + hexChars[x / 16] + hexChars[x % 16];
     toWordHexLiteral = (x: Word) -> "0x" + hexChars[x / 16 / 16 / 16] + hexChars[x / 16 / 16 % 16] + hexChars[x / 16 % 16] + hexChars[x % 16];
 
-    validResult = (msg: String) -> Result {
-      valid = TRUE;
+    validResult = (msg: String) -> ValidResult {
       message = msg;
     };
 
