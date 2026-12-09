@@ -11,7 +11,7 @@ import sword.logic.types.Type;
 import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
 import static sword.logic.statements.TypeDefinitionStatement.validTypeName;
 
-public final class TypeUnion implements TypeMention, TypeAppender {
+public final class TypeUnion implements TypeAppender {
     private final ImmutableList<Token> mTypes;
 
     public TypeUnion(ImmutableList<Token> typeList) {

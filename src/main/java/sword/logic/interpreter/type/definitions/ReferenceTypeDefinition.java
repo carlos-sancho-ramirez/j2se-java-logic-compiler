@@ -8,7 +8,7 @@ import sword.logic.types.Type;
 import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
 import static sword.logic.statements.TypeDefinitionStatement.validTypeName;
 
-public final class ReferenceTypeDefinition implements TypeMention, TypeAppender {
+public final class ReferenceTypeDefinition implements TypeAppender {
     private final Token mTypeAlias;
 
     public ReferenceTypeDefinition(Token typeAlias) {
