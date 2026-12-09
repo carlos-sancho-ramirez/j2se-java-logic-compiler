@@ -204,9 +204,33 @@ public final class LogicInterpreter {
             }
         }
         else if (validTypeName(typeTokenText)) {
-            final ReferenceTypeDefinition definition = new ReferenceTypeDefinition(typeToken);
-            // TODO: Check if the given token is not ';', like in enums of types
-            return new TypeDefinitionInterpretationResult(definition, mParser.next());
+            TypeAppender definition = new ReferenceTypeDefinition(typeToken);
+            Token nextSeparator;
+            while ((nextSeparator = nextTokenOrThrow("Expected ';' or '|'")).getText().equals("|")) {
+                Token nextToken = nextTokenOrThrow("Expected register type after operator '|'");
+                String nextTokenText = nextToken.getText();
+                if (validTypeName(nextTokenText)) {
+                    final boolean repeated;
+                    if (definition instanceof ReferenceTypeDefinition refTypeDef) {
+                        repeated = refTypeDef.getTypeAlias().getText().equals(nextTokenText);
+                    }
+                    else {
+                        repeated = ((TypeUnion) definition).getTypes().anyMatch(t -> t.getText().equals(nextTokenText));
+                    }
+
+                    if (repeated) {
+                        throwSemanticError("'" + nextTokenText + "is already included in this type union", nextToken);
+                    }
+                    else {
+                        definition = definition.appendType(nextToken);
+                    }
+                }
+                else {
+                    throwSemanticError("Expected register type after operator '|'", nextToken);
+                }
+            }
+
+            return new TypeDefinitionInterpretationResult(definition, nextSeparator);
         }
         else {
             throwSemanticError("Unknown type '" + typeTokenText + "'", typeToken);

@@ -269,9 +269,37 @@ public final class JavaCodeGenerator {
 
     private ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> buildRegisterUnionsMap(
             JavaPackage javaPackage,
+            ImmutableSet<TypeDefinitionStatement> allTypeDefinitions,
             Map<RegisterType.Definition, JavaClassReference> registerMap,
             Set<JavaClassReference> inUse) {
         final MutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> resultMap = MutableHashMap.empty();
+        for (TypeDefinitionStatement typeDef : allTypeDefinitions) {
+            if (typeDef.getType() instanceof RegisterUnionType regUnion) {
+                final ImmutableHashSet<RegisterType.Definition> regDefs = regUnion.getRegisters().map(RegisterType::getDefinition).toSet();
+                if (!resultMap.containsKey(regDefs)) {
+                    final String desiredName = typeDef.getName();
+                    if (resultMap.anyMatch(ref -> ref.getName().equals(desiredName)) || inUse.anyMatch(ref -> ref.getName().equals(desiredName))) {
+                        final int retrials = 100;
+                        int i;
+                        for (i = 2; i < retrials; i++) {
+                            final String newProposedName = desiredName + i;
+                            if (resultMap.allMatch(ref -> !ref.getName().equals(newProposedName)) && inUse.allMatch(ref -> !ref.getName().equals(newProposedName))) {
+                                resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                                break;
+                            }
+                        }
+
+                        if (i == retrials) {
+                            throw new RuntimeException("Unable to find a suitable class name for register union");
+                        }
+                    }
+                    else {
+                        resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                    }
+                }
+            }
+        }
+
         for (Type type : mTypeMap) {
             if (type instanceof RegisterUnionType regUnion) {
                 final ImmutableHashSet<RegisterType.Definition> regDefs = regUnion.getRegisters().map(RegisterType::getDefinition).toSet();
@@ -987,7 +1015,7 @@ public final class JavaCodeGenerator {
         final ImmutableMap<RegisterType.Definition, JavaClassReference> allRegisters = buildRegistersMap(javaPackage, allTypeDefinitionStatements, inUse);
         inUse.addAll(allRegisters.toList());
 
-        final ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> allRegisterUnions = buildRegisterUnionsMap(javaPackage, allRegisters, inUse);
+        final ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> allRegisterUnions = buildRegisterUnionsMap(javaPackage, allTypeDefinitionStatements, allRegisters, inUse);
         inUse.addAll(allRegisterUnions.toList());
 
         final ImmutableMap<String, JavaClassReference> allFunctions = buildFunctionsMap(javaPackage, inUse);
