@@ -1,11 +1,74 @@
 public Byte = Int[0..255];
+public Word = Int[0..65535];
+
+public ByteRegister = AL | CL | DL | BL | AH | CH | DH | BH;
+public WordRegister = AX | CX | DX | BX | SP | BP | SI | DI;
+public SegmentRegister = ES | CS | SS | DS;
+
+public Operation = ADD | OR | ADC | SBB | AND | SUB | XOR | CMP;
+public BaseAddress = BX_SI_BASE_ADDRESS | BX_DI_BASE_ADDRESS | BP_SI_BASE_ADDRESS | BP_DI_BASE_ADDRESS | SI_BASE_ADDRESS | DI_BASE_ADDRESS | BP_BASE_ADDRESS | BX_BASE_ADDRESS | NO_BASE_ADDRESS;
+public Address = {
+  segment: SegmentRegister;
+  base: BaseAddress;
+  offset: Word;
+};
+
+public ByteHolder = {
+  value: Byte;
+};
+
+public WordHolder = {
+  value: Word;
+};
+
+public ByteRegisterHolder = {
+  value: ByteRegister;
+};
+
+public WordRegisterHolder = {
+  value: WordRegister;
+};
+
+public SegmentRegisterHolder = {
+  value: SegmentRegister;
+};
+
+public ByteInstruction = {
+  operation: Operation;
+  target: Address | ByteRegisterHolder;
+  source: ByteHolder | Address | ByteRegisterHolder;
+};
+
+public WordInstruction = {
+  operation: Operation;
+  target: Address | WordRegisterHolder;
+  source: WordHolder | Address | WordRegisterHolder;
+};
+
+public PushInstruction = {
+  register: WordRegisterHolder | SegmentRegisterHolder;
+};
+
+public PopInstruction = {
+  register: WordRegisterHolder | SegmentRegisterHolder;
+};
+
+public IncrementInstruction = {
+  register: WordRegister;
+};
+
+public DecrementInstruction = {
+  register: WordRegister;
+};
+
+public Instruction = ByteInstruction | WordInstruction | PushInstruction | PopInstruction | IncrementInstruction | DecrementInstruction;
+
 public ErrorResult = {
   message: String;
 };
 
-public ValidResult = {
-  message: String;
-};
+hexChars = Array ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F");
+byteToString = (x: Byte) -> "0x" + hexChars[x / 16] + hexChars[x % 16];
 
 public disasmInstruction = (code: Array[Byte]) -> {
   error = (msg: String) -> ErrorResult {
@@ -14,8 +77,6 @@ public disasmInstruction = (code: Array[Byte]) -> {
 
   if code.length == 0 then error("Code is empty")
   else {
-    Word = Int[0..65535];
-    ByteRegister = AL | CL | DL | BL | AH | CH | DH | BH;
     byteRegisterFromInt = (x: Int[0..7]) -> {
       if x == 0 then AL
       else if x == 1 then CL
@@ -27,18 +88,6 @@ public disasmInstruction = (code: Array[Byte]) -> {
       else BH
     };
 
-    byteRegisterToString = (r: ByteRegister) -> {
-      if r == AL then "al"
-      else if r == CL then "cl"
-      else if r == DL then "dl"
-      else if r == BL then "bl"
-      else if r == AH then "ah"
-      else if r == CH then "ch"
-      else if r == DH then "dh"
-      else "bh"
-    };
-
-    WordRegister = AX | CX | DX | BX | SP | BP | SI | DI;
     wordRegisterFromInt = (x: Int[0..7]) -> {
       if x == 0 then AX
       else if x == 1 then CX
@@ -50,142 +99,229 @@ public disasmInstruction = (code: Array[Byte]) -> {
       else DI
     };
 
-    wordRegisterToString = (r: WordRegister) -> {
-      if r == AX then "ax"
-      else if r == CX then "cx"
-      else if r == DX then "dx"
-      else if r == BX then "bx"
-      else if r == SP then "sp"
-      else if r == BP then "bp"
-      else if r == SI then "si"
-      else "di"
+    operationFromInt = (x: Int[0..7]) -> {
+      if x == 0 then ADD
+      else if x == 1 then OR
+      else if x == 2 then ADC
+      else if x == 3 then SBB
+      else if x == 4 then AND
+      else if x == 5 then SUB
+      else if x == 6 then XOR
+      else CMP
     };
 
-    hexChars = Array ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F");
-    toByteHexLiteral = (x: Byte) -> "0x" + hexChars[x / 16] + hexChars[x % 16];
-    toWordHexLiteral = (x: Word) -> "0x" + hexChars[x / 16 / 16 / 16] + hexChars[x / 16 / 16 % 16] + hexChars[x / 16 % 16] + hexChars[x % 16];
-
-    validResult = (msg: String) -> ValidResult {
-      message = msg;
+    baseAddressFromInt = (x: Int[0..7]) -> {
+      if x == 0 then BX_SI_BASE_ADDRESS
+      else if x == 1 then BX_DI_BASE_ADDRESS
+      else if x == 2 then BP_SI_BASE_ADDRESS
+      else if x == 3 then BP_DI_BASE_ADDRESS
+      else if x == 4 then SI_BASE_ADDRESS
+      else if x == 5 then DI_BASE_ADDRESS
+      else if x == 6 then BP_BASE_ADDRESS
+      else BX_BASE_ADDRESS
     };
 
-    operations = Array ("add", "or", "adc", "sbb", "and", "sub", "xor", "cmp");
-    addresses = Array ("bx + si", "bx + di", "bp + si", "bp + di", "si", "di", "bp", "bx");
     ch = code[0];
-
-    Segment = ES | CS | SS | DS;
-    segmentToString = (s: Segment) -> {
-      if s == ES then "es"
-      else if s == CS then "cs"
-      else if s == SS then "ss"
-      else "ds"
-    };
-
-    withPrefix = (segment: Segment) -> {
+    withPrefix = (seg: SegmentRegister) -> {
       if code.length == 1 then error("No instruction found after segment prefix")
       else {
         ch2 = code[1];
         if ch2 < 0x40 & ch2 % 8 < 4 then {
-          if code.length == 2 then error("Opcode " + toByteHexLiteral(ch) + " requires more bytes")
+          if code.length == 2 then error("Opcode " + byteToString(ch) + " requires more bytes")
           else {
             ch3 = code[2];
-            if (ch3 < 0x40 & ch3 % 8 == 6 | ch3 >= 0x80 & ch3 < 0xC0) & code.length < 5 then error("Opcodes " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " " + toByteHexLiteral(ch3) + " requires 5 bytes")
-            else if ch3 >= 0x40 & ch3 < 0x80 & code.length < 4 then error("Opcodes " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " " + toByteHexLiteral(ch3) + " requires 4 bytes")
-            else if ch3 >= 0xC0 then error("Unknown opcode " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " " + toByteHexLiteral(ch3))
+            if (ch3 < 0x40 & ch3 % 8 == 6 | ch3 >= 0x80 & ch3 < 0xC0) & code.length < 5 then error("Opcodes " + byteToString(ch) + " " + byteToString(ch2) + " " + byteToString(ch3) + " requires 5 bytes")
+            else if ch3 >= 0x40 & ch3 < 0x80 & code.length < 4 then error("Opcodes " + byteToString(ch) + " " + byteToString(ch2) + " " + byteToString(ch3) + " requires 4 bytes")
+            else if ch3 >= 0xC0 then error("Unknown opcode " + byteToString(ch) + " " + byteToString(ch2) + " " + byteToString(ch3))
             else {
-              address = {
-                if ch3 < 0x40 then {
-                  if ch3 % 8 != 6 then addresses[ch3 % 8]
-                  else toWordHexLiteral(code[4] * 256 + code[3])
-                }
-                else {
-                  offset = {
-                    if ch3 < 0x80 then {
-                      ch4 = code[3];
-                      if ch4 < 0x80 then " + " + toByteHexLiteral(ch4) else " - " + toByteHexLiteral(256 - ch4)
-                    }
-                    else {
-                      value = code[4] * 256 + code[3];
-                      if value < 0x8000 then " + " + toWordHexLiteral(value) else " - " + toWordHexLiteral(0x10000 - value)
-                    }
-                  };
+              op = operationFromInt(ch2 / 8);
+              tar = Address {
+                segment = seg;
+                base = {
+                  if ch3 < 0x40 & ch3 % 8 == 6 then NO_BASE_ADDRESS
+                  else baseAddressFromInt(ch3 % 8)
+                };
 
-                  addresses[ch3 % 8] + offset
-                }
+                offset = {
+                  if ch3 < 0x40 then {
+                    if ch3 % 8 != 6 then 0
+                    else code[4] * 256 + code[3]
+                  }
+                  else if ch3 < 0x80 then {
+                    ch4 = code[3];
+                    if ch4 < 0x80 then ch4 else 0xFF00 + ch4
+                  }
+                  else code[4] * 256 + code[3]
+                };
               };
 
-              registerIndex = ch3 / 8 % 8;
-              source = if ch2 % 2 == 0 then byteRegisterToString(byteRegisterFromInt(registerIndex))
-                else wordRegisterToString(wordRegisterFromInt(registerIndex));
-              target = "[" + segmentToString(segment) + ": " + address + "]";
-              validResult(operations[ch2 / 8] + " " + {
-                if ch2 % 4 < 2 then target + ", " + source
-                else source + ", " + target
-              })
+              if ch2 % 2 == 0 then {
+                ByteInstruction {
+                  sou = ByteRegisterHolder {
+                    value = byteRegisterFromInt(ch3 / 8 % 8);
+                  };
+
+                  operation = op;
+                  target = if ch2 % 4 < 2 then tar else sou;
+                  source = if ch2 % 4 < 2 then sou else tar;
+                }
+              }
+              else {
+                WordInstruction {
+                  sou = WordRegisterHolder {
+                    value = wordRegisterFromInt(ch3 / 8 % 8);
+                  };
+
+                  operation = op;
+                  target = if ch2 % 4 < 2 then tar else sou;
+                  source = if ch2 % 4 < 2 then sou else tar;
+                }
+              }
             }
           }
         }
         else if ch2 < 0x40 & ch2 % 8 == 4 then {
-          if code.length < 3 then error("Opcodes " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " requires 3 bytes")
-          else validResult(operations[ch2 / 8] + " " + byteRegisterToString(AL) + ", " + toByteHexLiteral(code[2]))
+          if code.length < 3 then error("Opcodes " + byteToString(ch) + " " + byteToString(ch2) + " requires 3 bytes")
+          else ByteInstruction {
+            operation = operationFromInt(ch2 / 8);
+            target = ByteRegisterHolder {
+              value = AL;
+            };
+            source = ByteHolder {
+              value = code[2];
+            };
+          }
         }
         else if ch2 < 0x40 & ch2 % 8 == 5 then {
-          if code.length < 4 then error("Opcode " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " requires 4 bytes")
-          else validResult(operations[ch2 / 8] + " " + wordRegisterToString(AX) + ", " + toWordHexLiteral(code[3] * 256 + code[2]))
+          if code.length < 4 then error("Opcode " + byteToString(ch) + " " + byteToString(ch2) + " requires 4 bytes")
+          else WordInstruction {
+            operation = operationFromInt(ch2 / 8);
+            target = WordRegisterHolder {
+              value = AX;
+            };
+            source = WordHolder {
+              value = code[3] * 256 + code[2];
+            };
+          }
         }
-        else error("Unknown opcode " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2))
+        else error("Unknown opcode " + byteToString(ch) + " " + byteToString(ch2))
       }
     };
 
-    validSegmentStackResult = (instruction: String, segment: Segment) -> validResult(instruction + " " + segmentToString(segment));
-    validSegmentPushResult = (segment: Segment) -> validSegmentStackResult("push", segment);
-    validSegmentPopResult = (segment: Segment) -> validSegmentStackResult("pop", segment);
+    validSegmentPushResult = (segment: SegmentRegister) -> PushInstruction {
+      register = SegmentRegisterHolder {
+        value = segment;
+      };
+    };
+
+    validSegmentPopResult = (segment: SegmentRegister) -> PopInstruction {
+      register = SegmentRegisterHolder {
+        value = segment;
+      };
+    };
 
     if ch < 0x40 & ch % 8 < 4 then {
-      if code.length == 1 then error("Opcode " + toByteHexLiteral(ch) + " requires more bytes")
+      if code.length == 1 then error("Opcode " + byteToString(ch) + " requires more bytes")
       else {
         ch2 = code[1];
-        if (ch2 < 0x40 & ch2 % 8 == 6 | ch2 >= 0x80 & ch2 < 0xC0) & code.length < 4 then error("Opcodes " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " requires 4 bytes")
-        else if ch2 >= 0x40 & ch2 < 0x80 & code.length < 3 then error("Opcodes " + toByteHexLiteral(ch) + " " + toByteHexLiteral(ch2) + " requires 3 bytes")
+        if (ch2 < 0x40 & ch2 % 8 == 6 | ch2 >= 0x80 & ch2 < 0xC0) & code.length < 4 then error("Opcodes " + byteToString(ch) + " " + byteToString(ch2) + " requires 4 bytes")
+        else if ch2 >= 0x40 & ch2 < 0x80 & code.length < 3 then error("Opcodes " + byteToString(ch) + " " + byteToString(ch2) + " requires 3 bytes")
         else {
-          registerString = (index: Int[0..7]) -> {
-            if ch % 2 == 0 then byteRegisterToString(byteRegisterFromInt(index))
-            else wordRegisterToString(wordRegisterFromInt(index))
-          };
+          op = operationFromInt(ch / 8);
+          if ch % 2 == 0 then {
+            ByteInstruction {
+              sou = ByteRegisterHolder {
+                value = byteRegisterFromInt(ch2 / 8 % 8);
+              };
 
-          target = {
-            if ch2 < 0x40 then {
-              if ch2 % 8 != 6 then "[" + addresses[ch2 % 8] + "]"
-              else "[" + toWordHexLiteral(code[3] * 256 + code[2]) + "]"
-            }
-            else if ch2 < 0x80 then {
-              ch3 = code[2];
-              offset = if ch3 < 0x80 then " + " + toByteHexLiteral(ch3) else " - " + toByteHexLiteral(256 - ch3);
-              "[" + addresses[ch2 % 8] + offset + "]"
-            }
-            else if ch2 < 0xC0 then {
-              value = code[3] * 256 + code[2];
-              offset = if value < 0x8000 then " + " + toWordHexLiteral(value) else " - " + toWordHexLiteral(0x10000 - value);
-              "[" + addresses[ch2 % 8] + offset + "]"
-            }
-            else registerString(ch2 % 8)
-          };
+              tar = if ch2 < 0xC0 then Address {
+                segment = if ch2 % 8 == 2 | ch2 % 8 == 3 | ch2 >= 0x46 & ch2 % 8 == 6 then SS else DS;
+                base = {
+                  if ch2 < 0x40 & ch2 % 8 == 6 then NO_BASE_ADDRESS
+                  else baseAddressFromInt(ch2 % 8)
+                };
 
-          source = registerString(ch2 / 8 % 8);
-          validResult(operations[ch / 8] + " " + {
-            if ch % 4 < 2 then target + ", " + source
-            else source + ", " + target
-          })
+                offset = {
+                  if ch2 < 0x40 then {
+                    if ch2 % 8 != 6 then 0
+                    else code[3] * 256 + code[2]
+                  }
+                  else if ch2 < 0x80 then {
+                    ch3 = code[2];
+                    if ch3 < 0x80 then ch3 else 0xFF00 + ch3
+                  }
+                  else code[3] * 256 + code[2]
+                };
+              }
+              else ByteRegisterHolder {
+                value = byteRegisterFromInt(ch2 % 8);
+              };
+
+              operation = op;
+              target = if ch % 4 < 2 then tar else sou;
+              source = if ch % 4 < 2 then sou else tar;
+            }
+          }
+          else {
+            WordInstruction {
+              sou = WordRegisterHolder {
+                value = wordRegisterFromInt(ch2 / 8 % 8);
+              };
+
+              tar = if ch2 < 0xC0 then Address {
+                segment = if ch2 % 8 == 2 | ch2 % 8 == 3 | ch2 >= 0x46 & ch2 % 8 == 6 then SS else DS;
+                base = {
+                  if ch2 < 0x40 & ch2 % 8 == 6 then NO_BASE_ADDRESS
+                  else baseAddressFromInt(ch2 % 8)
+                };
+
+                offset = {
+                  if ch2 < 0x40 then {
+                    if ch2 % 8 != 6 then 0
+                    else code[3] * 256 + code[2]
+                  }
+                  else if ch2 < 0x80 then {
+                    ch3 = code[2];
+                    if ch3 < 0x80 then ch3 else 0xFF00 + ch3
+                  }
+                  else code[3] * 256 + code[2]
+                };
+              }
+              else WordRegisterHolder {
+                value = wordRegisterFromInt(ch2 % 8);
+              };
+
+              operation = op;
+              target = if ch % 4 < 2 then tar else sou;
+              source = if ch % 4 < 2 then sou else tar;
+            }
+          }
         }
       }
     }
     else if ch < 0x40 & ch % 8 == 4 then {
-      if code.length < 2 then error("Opcode " + toByteHexLiteral(ch) + " requires 2 bytes")
-      else validResult(operations[ch / 8] + " " + byteRegisterToString(AL) + ", " + toByteHexLiteral(code[1]))
+      if code.length < 2 then error("Opcode " + byteToString(ch) + " requires 2 bytes")
+      else ByteInstruction {
+        operation = operationFromInt(ch / 8);
+        target = ByteRegisterHolder {
+          value = AL;
+        };
+        source = ByteHolder {
+          value = code[1];
+        };
+      }
     }
     else if ch < 0x40 & ch % 8 == 5 then {
-      if code.length < 3 then error("Opcode " + toByteHexLiteral(ch) + " requires 3 bytes")
-      else validResult(operations[ch / 8] + " " + wordRegisterToString(AX) + ", " + toWordHexLiteral(code[2] * 256 + code[1]))
+      if code.length < 3 then error("Opcode " + byteToString(ch) + " requires 3 bytes")
+      else WordInstruction {
+        operation = operationFromInt(ch / 8);
+        target = WordRegisterHolder {
+          value = AX;
+        };
+        source = WordHolder {
+          value = code[2] * 256 + code[1];
+        };
+      }
     }
     else if ch == 0x06 then validSegmentPushResult(ES)
     else if ch == 0x07 then validSegmentPopResult(ES)
@@ -198,10 +334,139 @@ public disasmInstruction = (code: Array[Byte]) -> {
     else if ch == 0x2E then withPrefix(CS)
     else if ch == 0x36 then withPrefix(SS)
     else if ch == 0x3E then withPrefix(DS)
-    else if ch >= 0x40 & ch < 0x48 then validResult("inc " + wordRegisterToString(wordRegisterFromInt(ch % 8)))
-    else if ch >= 0x48 & ch < 0x50 then validResult("dec " + wordRegisterToString(wordRegisterFromInt(ch % 8)))
-    else if ch >= 0x50 & ch < 0x58 then validResult("push " + wordRegisterToString(wordRegisterFromInt(ch % 8)))
-    else if ch >= 0x58 & ch < 0x60 then validResult("pop " + wordRegisterToString(wordRegisterFromInt(ch % 8)))
-    else error("Unknown opcode " + toByteHexLiteral(ch))
+    else if ch >= 0x40 & ch < 0x60 then {
+      reg = wordRegisterFromInt(ch % 8);
+      if ch < 0x48 then IncrementInstruction {
+        register = reg;
+      }
+      else if ch < 0x50 then DecrementInstruction {
+        register = reg;
+      }
+      else if ch < 0x58 then PushInstruction {
+        register = WordRegisterHolder {
+          value = reg;
+        };
+      }
+      else PopInstruction {
+        register = WordRegisterHolder {
+          value = reg;
+        };
+      }
+    }
+    else error("Unknown opcode " + byteToString(ch))
   }
+};
+
+public instructionToString = (instruction: Instruction) -> {
+  wordToString = (x: Word) -> "0x" + hexChars[x / 16 / 16 / 16] + hexChars[x / 16 / 16 % 16] + hexChars[x / 16 % 16] + hexChars[x % 16];
+
+  byteRegisterToString = (r: ByteRegister) -> {
+    if r == AL then "al"
+    else if r == CL then "cl"
+    else if r == DL then "dl"
+    else if r == BL then "bl"
+    else if r == AH then "ah"
+    else if r == CH then "ch"
+    else if r == DH then "dh"
+    else "bh"
+  };
+
+  wordRegisterToString = (r: WordRegister) -> {
+    if r == AX then "ax"
+    else if r == CX then "cx"
+    else if r == DX then "dx"
+    else if r == BX then "bx"
+    else if r == SP then "sp"
+    else if r == BP then "bp"
+    else if r == SI then "si"
+    else "di"
+  };
+
+  segmentRegisterToString = (s: SegmentRegister) -> {
+    if s == ES then "es"
+    else if s == CS then "cs"
+    else if s == SS then "ss"
+    else "ds"
+  };
+
+  operationToString = (op: Operation) -> {
+    if op == ADD then "add"
+    else if op == OR then "or"
+    else if op == ADC then "adc"
+    else if op == SBB then "sbb"
+    else if op == AND then "and"
+    else if op == SUB then "sub"
+    else if op == XOR then "xor"
+    else "cmp"
+  };
+
+  baseAddressToString = (addr: BaseAddress) -> {
+    if addr == BX_SI_BASE_ADDRESS then "bx + si"
+    else if addr == BX_DI_BASE_ADDRESS then "bx + di"
+    else if addr == BP_SI_BASE_ADDRESS then "bp + si"
+    else if addr == BP_DI_BASE_ADDRESS then "bp + di"
+    else if addr == SI_BASE_ADDRESS then "si"
+    else if addr == DI_BASE_ADDRESS then "di"
+    else if addr == BP_BASE_ADDRESS then "bp"
+    else if addr == BX_BASE_ADDRESS then "bx"
+    else ""
+  };
+
+  addressToString = (addr: Address) -> {
+    base = addr.base;
+    segment = addr.segment;
+    offset = addr.offset;
+    defaultSegment = if base == BP_SI_BASE_ADDRESS | base == BP_DI_BASE_ADDRESS | base == BP_BASE_ADDRESS then SS else DS;
+    segmentText = if segment == defaultSegment then "" else segmentRegisterToString(segment) + ": ";
+    offsetText = if offset == 0 then ""
+      else if base == NO_BASE_ADDRESS then wordToString(offset)
+      else " + " + wordToString(offset);
+    "[" + segmentText + baseAddressToString(base) + offsetText + "]"
+  };
+
+  byteInstructionToString = (ins: ByteInstruction) -> {
+    target = {
+      t = ins.target;
+      if t is Address then addressToString(t)
+      else byteRegisterToString(t.value)
+    };
+
+    source = {
+      s = ins.source;
+      if s is ByteHolder then byteToString(s.value)
+      else if s is Address then addressToString(s)
+      else byteRegisterToString(s.value)
+    };
+
+    operationToString(ins.operation) + " " + target + ", " + source
+  };
+
+  wordInstructionToString = (ins: WordInstruction) -> {
+    target = {
+      t = ins.target;
+      if t is Address then addressToString(t)
+      else wordRegisterToString(t.value)
+    };
+
+    source = {
+      s = ins.source;
+      if s is WordHolder then wordToString(s.value)
+      else if s is Address then addressToString(s)
+      else wordRegisterToString(s.value)
+    };
+
+    operationToString(ins.operation) + " " + target + ", " + source
+  };
+
+  reg16ToString = (reg: WordRegisterHolder | SegmentRegisterHolder) -> {
+    if reg is WordRegisterHolder then wordRegisterToString(reg.value)
+    else segmentRegisterToString(reg.value)
+  };
+
+  if instruction is ByteInstruction then byteInstructionToString(instruction)
+  else if instruction is WordInstruction then wordInstructionToString(instruction)
+  else if instruction is PushInstruction then "push " + reg16ToString(instruction.register)
+  else if instruction is PopInstruction then "pop " + reg16ToString(instruction.register)
+  else if instruction is IncrementInstruction then "inc " + wordRegisterToString(instruction.register)
+  else "dec " + wordRegisterToString(instruction.register)
 };
