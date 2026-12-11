@@ -24,7 +24,8 @@ public final class EmptyArrayType implements Type {
 
     @Override
     public Type getUnion(Type other) {
-        throw new UnsupportedOperationException("Unimplemented");
+        return (this == other)? this :
+                (other instanceof ArrayType)? other : null;
     }
 
     @Override

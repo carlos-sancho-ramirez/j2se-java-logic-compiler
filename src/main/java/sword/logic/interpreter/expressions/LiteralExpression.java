@@ -105,7 +105,7 @@ public final class LiteralExpression implements Expression {
     }
 
     @Override
-    public ImmutableMap<String, Type> restrictionMap(Type resultType, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) {
+    public ImmutableMap<String, Type> restrictionMap(Type resultType, TypeAliasResolver typeAliasResolver, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) {
         return ImmutableHashMap.empty();
     }
 

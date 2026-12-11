@@ -5,10 +5,14 @@ public final class Main {
     private static int failureCount = 0;
 
     private static void testOk(ImmutableIntList code, String expected) {
-        final ErrorResultOrValidResult result = Output.disasmInstruction(code);
+        final ByteInstructionOrDecrementInstructionOrErrorResultOrIncrementInstructionOrPopInstructionOrPushInstructionOrWordInstruction result = Output.disasmInstruction(code);
 
-        if (result instanceof ValidResult) {
-            final String actualMessage = result.getMessage();
+        if (result instanceof ErrorResult errorResult) {
+            System.out.println("  * Failure: Expected '" + expected + "' but returned error with text '" + errorResult.getMessage() + "'");
+            failureCount++;
+        }
+        else {
+            final String actualMessage = Output.instructionToString((Instruction) result);
             if (expected.equals(actualMessage)) {
                 System.out.println("  * Ok: " + actualMessage);
                 passedCount++;
@@ -17,10 +21,6 @@ public final class Main {
                 System.out.println("  * Failure: Expected '" + expected + "' but it was '" + actualMessage + "'");
                 failureCount++;
             }
-        }
-        else {
-            System.out.println("  * Failure: Expected '" + expected + "' but returned error with text '" + result.getMessage() + "'");
-            failureCount++;
         }
     }
 

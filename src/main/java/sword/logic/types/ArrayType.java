@@ -73,6 +73,10 @@ public final class ArrayType implements Type {
                     (newLengthType == that.mLength && newItemType == that.mItemType)? that :
                     new ArrayType(newLengthType, newItemType);
         }
+        else if (other instanceof EmptyArrayType) {
+            final IntType newLength = mLength.getUnion(new IntType(TypeConstants.zeroText, TypeConstants.zeroText));
+            return (newLength == mLength)? this : new ArrayType(newLength, mItemType);
+        }
         else {
             return null;
         }

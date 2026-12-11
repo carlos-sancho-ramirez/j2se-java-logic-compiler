@@ -27,7 +27,7 @@ public final class JavaStaticMethodExecutionExpression implements JavaExpression
         final JavaPackage javaPackage = mClassReference.getPackage();
         final boolean simpleNameIsOk = importedClassReferences.anyMatch(ref -> ref == mClassReference || ref instanceof JavaWildcardReference wRef && wRef.getPackage().equals(javaPackage));
         final String className = mClassReference.getName();
-        return (simpleNameIsOk? className : javaPackage.toStringList().append(className).reduce((a, b) -> a + '.' + b) + ".") +
+        return (simpleNameIsOk? className : javaPackage.toStringList().append(className).reduce((a, b) -> a + '.' + b)) + "." +
                 mMethodName + "(" + mParameters.map(p -> p.getText(importedClassReferences, formatter)).reduce((a, b) -> a + ", " + b, "") + ")";
     }
 }

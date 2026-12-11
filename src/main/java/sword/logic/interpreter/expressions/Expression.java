@@ -77,7 +77,7 @@ public interface Expression extends Finder, Interpretation {
      * @return A new map of restrictions, or null if this cannot be evaluated yet.
      * @throws ImpossibleSituationException if it is not possible to reach the given value with the given restrictions.
      */
-    ImmutableMap<String, Type> restrictionMap(Type resultType, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException;
+    ImmutableMap<String, Type> restrictionMap(Type resultType, TypeAliasResolver typeAliasResolver, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException;
 
     /**
      * Returns the equivalent expression in the untokenized tree.
