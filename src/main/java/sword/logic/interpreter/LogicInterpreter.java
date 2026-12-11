@@ -1,7 +1,15 @@
 package sword.logic.interpreter;
 
-import sword.collections.*;
 import sword.logic.compiler.InvalidCircularDependencyErrorException;
+import sword.collections.ImmutableHashMap;
+import sword.collections.ImmutableHashSet;
+import sword.collections.ImmutableList;
+import sword.collections.ImmutableMap;
+import sword.collections.ImmutableSet;
+import sword.collections.MutableHashMap;
+import sword.collections.MutableList;
+import sword.collections.MutableMap;
+import sword.collections.MutableSet;
 import sword.logic.compiler.SemanticErrorException;
 import sword.logic.compiler.SyntaxErrorException;
 import sword.logic.compiler.TokenParser;
@@ -14,17 +22,28 @@ import sword.logic.interpreter.expressions.Expression;
 import sword.logic.interpreter.expressions.FunctionDefinitionExpression;
 import sword.logic.interpreter.expressions.FunctionExecutionExpression;
 import sword.logic.interpreter.expressions.IfExpression;
+import sword.logic.interpreter.expressions.IsExpression;
 import sword.logic.interpreter.expressions.LeftRightExpression;
 import sword.logic.interpreter.expressions.LiteralExpression;
 import sword.logic.interpreter.expressions.ReferenceExpression;
 import sword.logic.interpreter.expressions.RegisterConstructionExpression;
 import sword.logic.interpreter.expressions.RegisterFieldAccessExpression;
+import sword.logic.interpreter.expressions.TypeReferenceExpression;
 import sword.logic.interpreter.scopes.BuiltInScope;
 import sword.logic.interpreter.scopes.Scope;
 import sword.logic.interpreter.statements.ConstantDefinitionStatement;
 import sword.logic.interpreter.statements.Statement;
 import sword.logic.interpreter.statements.TypeDefinitionStatement;
-import sword.logic.interpreter.type.definitions.*;
+import sword.logic.interpreter.type.definitions.ArrayTypeDefinition;
+import sword.logic.interpreter.type.definitions.EnumTypeDefinition;
+import sword.logic.interpreter.type.definitions.FunctionParameter;
+import sword.logic.interpreter.type.definitions.IntTypeDefinition;
+import sword.logic.interpreter.type.definitions.ReferenceTypeDefinition;
+import sword.logic.interpreter.type.definitions.RegisterTypeDefinition;
+import sword.logic.interpreter.type.definitions.TypeAppender;
+import sword.logic.interpreter.type.definitions.TypeDefinition;
+import sword.logic.interpreter.type.definitions.TypeMention;
+import sword.logic.interpreter.type.definitions.TypeUnion;
 import sword.logic.types.FunctionType;
 import sword.logic.types.RegisterType;
 import sword.logic.types.Type;
@@ -337,6 +356,11 @@ public final class LogicInterpreter {
                             expression[accumulated / 2 - 1] = new LeftRightExpression(lastOperator, expression[accumulated / 2 - 1], expression[accumulated / 2]);
                             accumulated -= 2;
                         }
+                        else if (operatorText.equals(Keywords.IS)) {
+                            TypeReferenceExpression typeRefExp = (TypeReferenceExpression) expression[accumulated / 2];
+                            expression[accumulated / 2 - 1] = new IsExpression(lastOperator, expression[accumulated / 2 - 1], typeRefExp.getReference());
+                            accumulated -= 2;
+                        }
                     }
 
                     if (accumulated > 1) {
@@ -568,6 +592,10 @@ public final class LogicInterpreter {
                 if (accumulated == 1 && expression[0] instanceof ReferenceExpression refExp && refExp.getReference().getText().equals(Keywords.PUBLIC)) {
                     throwSemanticError("Internal types cannot be public", refExp.getReference());
                 }
+                else if (accumulated > 1 && accumulated % 2 == 0 && operator[accumulated / 2 - 1].getText().equals(Keywords.IS)) {
+                    expression[accumulated / 2] = new TypeReferenceExpression(token);
+                    accumulated++;
+                }
                 else {
                     Token operatorToken = mParser.next();
                     if (operatorToken.getText().equals("=")) {
@@ -774,7 +802,7 @@ public final class LogicInterpreter {
                     accumulated++;
                 }
             }
-            else if (tokenText.equals("==") || tokenText.equals("!=") || tokenText.equals(">=") || tokenText.equals(">") || tokenText.equals("<=") || tokenText.equals("<")) {
+            else if (tokenText.equals("==") || tokenText.equals("!=") || tokenText.equals(">=") || tokenText.equals(">") || tokenText.equals("<=") || tokenText.equals("<") || tokenText.equals(Keywords.IS)) {
                 if (accumulated % 2 == 0) {
                     throwSemanticError("Expected expression before operator", token);
                 }
@@ -803,7 +831,7 @@ public final class LogicInterpreter {
 
                     if (accumulated > 1) {
                         final String operatorText = operator[accumulated / 2 - 1].getText();
-                        if (operatorText.equals("==") || operatorText.equals("!=") || operatorText.equals(">=") || operatorText.equals("<=") || operatorText.equals(">") || operatorText.equals("<")) {
+                        if (operatorText.equals("==") || operatorText.equals("!=") || operatorText.equals(">=") || operatorText.equals("<=") || operatorText.equals(">") || operatorText.equals("<") || operatorText.equals(Keywords.IS)) {
                             throwSemanticError("Unexpected operator '" + tokenText + "' associated with previous operator '" + operatorText + "'", token);
                         }
                     }

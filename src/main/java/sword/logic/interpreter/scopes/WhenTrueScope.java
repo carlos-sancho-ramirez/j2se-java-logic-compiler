@@ -54,7 +54,7 @@ public final class WhenTrueScope extends AbstractChildScope {
             final Type definedType = resolveDefinedType(constantName, resolvedExpressions);
             final EnumType alwaysTrueType = BuiltInScope.getInstance().getAlwaysTrueType();
             try {
-                final ImmutableMap<String, Type> newRestrictionMap = mCondition.restrictionMap(alwaysTrueType, resolvedExpressions, restrictionMap);
+                final ImmutableMap<String, Type> newRestrictionMap = mCondition.restrictionMap(alwaysTrueType, this, resolvedExpressions, restrictionMap);
                 if (newRestrictionMap == null) {
                     return null;
                 }

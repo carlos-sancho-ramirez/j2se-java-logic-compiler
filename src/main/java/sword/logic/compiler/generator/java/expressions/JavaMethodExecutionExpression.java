@@ -19,9 +19,14 @@ public final class JavaMethodExecutionExpression implements JavaExpression {
         mParameters = parameters;
     }
 
+    private static boolean requiresParentheses(JavaExpression exp) {
+        return exp instanceof JavaCastExpression;
+    }
+
     @Override
     public String getText(ImmutableSet<JavaImportableReference> importedClassReferences, Formatter formatter) {
-        return mInstanceExpression.getText(importedClassReferences, formatter) + "." + mMethodName + "(" +
+        final String instanceText = mInstanceExpression.getText(importedClassReferences, formatter);
+        return (requiresParentheses(mInstanceExpression)? "(" + instanceText + ")" : instanceText) + "." + mMethodName + "(" +
                 mParameters.map(p -> p.getText(importedClassReferences, formatter)).reduce((a, b) -> a + ", " + b, "") + ")";
     }
 }

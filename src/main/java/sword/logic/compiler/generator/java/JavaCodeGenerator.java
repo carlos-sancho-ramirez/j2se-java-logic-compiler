@@ -19,6 +19,7 @@ import sword.logic.compiler.generator.java.entities.JavaClassReference;
 import sword.logic.compiler.generator.java.entities.JavaConstructor;
 import sword.logic.compiler.generator.java.entities.JavaEnum;
 import sword.logic.compiler.generator.java.entities.JavaField;
+import sword.logic.compiler.generator.java.entities.JavaFieldReference;
 import sword.logic.compiler.generator.java.entities.JavaInterface;
 import sword.logic.compiler.generator.java.entities.JavaMethod;
 import sword.logic.compiler.generator.java.entities.JavaMethodReference;
@@ -31,6 +32,7 @@ import sword.logic.compiler.generator.java.expressions.JavaArrayConcatenationExp
 import sword.logic.compiler.generator.java.expressions.JavaArrayConstructionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaArrayLengthExpression;
 import sword.logic.compiler.generator.java.expressions.JavaArrayValueAtExpression;
+import sword.logic.compiler.generator.java.expressions.JavaCastExpression;
 import sword.logic.compiler.generator.java.expressions.JavaComplexLambdaExpression;
 import sword.logic.compiler.generator.java.expressions.JavaDifferentFromExpression;
 import sword.logic.compiler.generator.java.expressions.JavaDivisionExpression;
@@ -40,6 +42,7 @@ import sword.logic.compiler.generator.java.expressions.JavaExpression;
 import sword.logic.compiler.generator.java.expressions.JavaFalseLiteralExpression;
 import sword.logic.compiler.generator.java.expressions.JavaFieldAccessExpression;
 import sword.logic.compiler.generator.java.expressions.JavaGreaterOrEqualThanExpression;
+import sword.logic.compiler.generator.java.expressions.JavaInstanceofExpression;
 import sword.logic.compiler.generator.java.expressions.JavaIntegerLiteralExpression;
 import sword.logic.compiler.generator.java.expressions.JavaLowerThanExpression;
 import sword.logic.compiler.generator.java.expressions.JavaMethodExecutionExpression;
@@ -49,6 +52,7 @@ import sword.logic.compiler.generator.java.expressions.JavaNewExpression;
 import sword.logic.compiler.generator.java.expressions.JavaOrExpression;
 import sword.logic.compiler.generator.java.expressions.JavaReferenceExpression;
 import sword.logic.compiler.generator.java.expressions.JavaSimpleLambdaExpression;
+import sword.logic.compiler.generator.java.expressions.JavaStaticMethodExecutionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaStringLiteralExpression;
 import sword.logic.compiler.generator.java.expressions.JavaSubtractionExpression;
 import sword.logic.compiler.generator.java.expressions.JavaTernaryExpression;
@@ -79,6 +83,7 @@ import sword.logic.expressions.FunctionExecutionExpression;
 import sword.logic.expressions.GreaterOrEqualThanExpression;
 import sword.logic.expressions.IfExpression;
 import sword.logic.expressions.IntegerLiteralExpression;
+import sword.logic.expressions.IsExpression;
 import sword.logic.expressions.LeftRightExpression;
 import sword.logic.expressions.LiteralExpression;
 import sword.logic.expressions.LowerThanExpression;
@@ -90,6 +95,7 @@ import sword.logic.expressions.RegisterConstructionExpression;
 import sword.logic.expressions.RegisterFieldAccessExpression;
 import sword.logic.expressions.StringLiteralExpression;
 import sword.logic.expressions.SubtractionExpression;
+import sword.logic.interpreter.scopes.BuiltInScope;
 import sword.logic.statements.ConstantDefinitionStatement;
 import sword.logic.statements.Statement;
 import sword.logic.statements.TypeDefinitionStatement;
@@ -104,6 +110,7 @@ import sword.logic.types.Type;
 import sword.logic.types.TypeConstants;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
+import static sword.logic.compiler.PreconditionUtils.ensureValidArguments;
 import static sword.logic.compiler.PreconditionUtils.ensureValidState;
 
 public final class JavaCodeGenerator {
@@ -164,6 +171,9 @@ public final class JavaCodeGenerator {
             return findAllTypeDefinitions(exp.getCondition())
                     .addAll(findAllTypeDefinitions(exp.getThenClause()))
                     .addAll(findAllTypeDefinitions(exp.getElseClause()));
+        }
+        else if (expression instanceof IsExpression exp) {
+            return findAllTypeDefinitions(exp.getLeft());
         }
         else if (expression instanceof LeftRightExpression exp) {
             return findAllTypeDefinitions(exp.getLeftExpression())
@@ -267,6 +277,48 @@ public final class JavaCodeGenerator {
         return resultMap.toImmutable();
     }
 
+    private void addRegisterToMap(
+            JavaPackage javaPackage,
+            Map<RegisterType.Definition, JavaClassReference> registerMap,
+            Set<JavaClassReference> inUse,
+            ImmutableHashSet<RegisterType.Definition> regDefs,
+            String desiredName,
+            MutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> resultMap) {
+        ensureValidArguments(!resultMap.containsKey(regDefs));
+        if (resultMap.anyMatch(ref -> ref.getName().equals(desiredName)) || inUse.anyMatch(ref -> ref.getName().equals(desiredName))) {
+            final int retrials = 100;
+            int i;
+            for (i = 2; i < retrials; i++) {
+                final String newProposedName = desiredName + i;
+                if (resultMap.allMatch(ref -> !ref.getName().equals(newProposedName)) && inUse.allMatch(ref -> !ref.getName().equals(newProposedName))) {
+                    resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                    break;
+                }
+            }
+
+            if (i == retrials) {
+                throw new RuntimeException("Unable to find a suitable class name for register union");
+            }
+        }
+        else {
+            resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+        }
+    }
+
+    private void addRegisterToMap(
+            JavaPackage javaPackage,
+            Map<RegisterType.Definition, JavaClassReference> registerMap,
+            Set<JavaClassReference> inUse,
+            ImmutableHashSet<RegisterType.Definition> regDefs,
+            MutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> resultMap) {
+        final ImmutableList<String> regNames = regDefs
+                .map(d -> registerMap.get(d).getName())
+                .sort(SortUtils::compareCharSequenceByUnicode);
+        // TODO: Beautify the union of names by sharing common endings if possible. So instead of ByteRegisterOrWordRegister -> ByteOrWordRegister
+        final String desiredName = regNames.reduce((a, b) -> a + "Or" + b);
+        addRegisterToMap(javaPackage, registerMap, inUse, regDefs, desiredName, resultMap);
+    }
+
     private ImmutableMap<ImmutableHashSet<RegisterType.Definition>, JavaClassReference> buildRegisterUnionsMap(
             JavaPackage javaPackage,
             ImmutableSet<TypeDefinitionStatement> allTypeDefinitions,
@@ -277,25 +329,7 @@ public final class JavaCodeGenerator {
             if (typeDef.getType() instanceof RegisterUnionType regUnion) {
                 final ImmutableHashSet<RegisterType.Definition> regDefs = regUnion.getRegisters().map(RegisterType::getDefinition).toSet();
                 if (!resultMap.containsKey(regDefs)) {
-                    final String desiredName = typeDef.getName();
-                    if (resultMap.anyMatch(ref -> ref.getName().equals(desiredName)) || inUse.anyMatch(ref -> ref.getName().equals(desiredName))) {
-                        final int retrials = 100;
-                        int i;
-                        for (i = 2; i < retrials; i++) {
-                            final String newProposedName = desiredName + i;
-                            if (resultMap.allMatch(ref -> !ref.getName().equals(newProposedName)) && inUse.allMatch(ref -> !ref.getName().equals(newProposedName))) {
-                                resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
-                                break;
-                            }
-                        }
-
-                        if (i == retrials) {
-                            throw new RuntimeException("Unable to find a suitable class name for register union");
-                        }
-                    }
-                    else {
-                        resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
-                    }
+                    addRegisterToMap(javaPackage, registerMap, inUse, regDefs, typeDef.getName(), resultMap);
                 }
             }
         }
@@ -304,27 +338,33 @@ public final class JavaCodeGenerator {
             if (type instanceof RegisterUnionType regUnion) {
                 final ImmutableHashSet<RegisterType.Definition> regDefs = regUnion.getRegisters().map(RegisterType::getDefinition).toSet();
                 if (!resultMap.containsKey(regDefs)) {
-                    final String desiredName = regDefs
-                            .map(d -> registerMap.get(d).getName())
-                            .sort(SortUtils::compareCharSequenceByUnicode)
-                            .reduce((a, b) -> a + "Or" + b);
-                    if (resultMap.anyMatch(ref -> ref.getName().equals(desiredName)) || inUse.anyMatch(ref -> ref.getName().equals(desiredName))) {
-                        final int retrials = 100;
-                        int i;
-                        for (i = 2; i < retrials; i++) {
-                            final String newProposedName = desiredName + i;
-                            if (resultMap.allMatch(ref -> !ref.getName().equals(newProposedName)) && inUse.allMatch(ref -> !ref.getName().equals(newProposedName))) {
-                                resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
-                                break;
-                            }
-                        }
+                    addRegisterToMap(javaPackage, registerMap, inUse, regDefs, resultMap);
+                }
+            }
+        }
 
-                        if (i == retrials) {
-                            throw new RuntimeException("Unable to find a suitable class name for register union");
+        // TODO: Make deeper in register levels but with careful to not iterate forever
+        for (ImmutableHashSet<RegisterType.Definition> union : resultMap.keySet().toImmutable()) {
+            final ImmutableMap<String, Type> unifiedFields = union.map(RegisterType.Definition::getFields).reduce((aFields, bFields) -> {
+                final ImmutableHashMap.Builder<String, Type> builder = new ImmutableHashMap.Builder<>();
+                for (String propertyName : aFields.keySet()) {
+                    if (bFields.containsKey(propertyName)) {
+                        final Type newType = aFields.get(propertyName).getUnion(bFields.get(propertyName));
+                        if (newType != null) {
+                            builder.put(propertyName, newType);
                         }
                     }
-                    else {
-                        resultMap.put(regDefs, javaPackage.newClassReference(desiredName));
+                }
+
+                return builder.build();
+            });
+
+            for (String fieldName : unifiedFields.keySet()) {
+                final Type unifiedFieldType = unifiedFields.get(fieldName);
+                if (unifiedFieldType instanceof RegisterUnionType fieldUnion) {
+                    final ImmutableHashSet<RegisterType.Definition> regDefs = fieldUnion.getRegisters().map(RegisterType::getDefinition).toSet();
+                    if (!resultMap.containsKey(regDefs)) {
+                        addRegisterToMap(javaPackage, registerMap, inUse, regDefs, resultMap);
                     }
                 }
             }
@@ -436,6 +476,9 @@ public final class JavaCodeGenerator {
                 return findAllMethods(exp.getCondition(), enumsInScope, registerConstructorsInScope)
                         .putAll(findAllMethods(exp.getThenClause(), enumsInScope, registerConstructorsInScope))
                         .putAll(findAllMethods(exp.getElseClause(), enumsInScope, registerConstructorsInScope));
+            }
+            else if (expression instanceof IsExpression exp) {
+                return findAllMethods(exp.getLeft(), enumsInScope, registerConstructorsInScope);
             }
             else if (expression instanceof LeftRightExpression exp) {
                 return findAllMethods(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope)
@@ -653,40 +696,43 @@ public final class JavaCodeGenerator {
                 Set<JavaEnum> enumsInScope,
                 Map<String, JavaConstructor> registerConstructorsInScope,
                 Set<String> lambdaMethods,
-                Map<String, JavaExpression> methodsInScope) {
+                Map<String, JavaExpression> methodsInScope,
+                Map<String, JavaClassReference> staticMethodsInScope,
+                Map<String, Type> constantExplicitTypesInScope,
+                Type targetType) {
             if (expression instanceof AdditionExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaAdditionExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof AndExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof EnumType leftEnumType && leftEnumType.isBooleanType() &&
                         mTypeMap.get(exp.getRightExpression()) instanceof EnumType rightEnumType && rightEnumType.isBooleanType());
                 return new JavaAndExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof ArrayConcatenationExpression exp) {
                 return new JavaArrayConcatenationExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof ArrayConstructionExpression exp) {
-                return new JavaArrayConstructionExpression(transformToJavaType(((ArrayType) mTypeMap.get(exp)).getItemType(), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions), exp.getValues().map(e -> generateExpression(e, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)));
+                return new JavaArrayConstructionExpression(transformToJavaType(((ArrayType) mTypeMap.get(exp)).getItemType(), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions), exp.getValues().map(e -> generateExpression(e, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)));
             }
             else if (expression instanceof ArrayValueAtExpression exp) {
                 return new JavaArrayValueAtExpression(
-                        generateExpression(exp.getArray(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getIndex(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getArray(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getIndex(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof DifferentFromExpression exp) {
                 final Type leftType = mTypeMap.get(exp.getLeftExpression());
                 if (leftType instanceof IntType || leftType instanceof EnumType) {
                     return new JavaDifferentFromExpression(
-                            generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                            generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                            generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                            generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
                 }
                 else {
                     throw new UnsupportedOperationException("Unimplemented");
@@ -696,8 +742,8 @@ public final class JavaCodeGenerator {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaDivisionExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof EnumValueLiteralExpression exp) {
                 final String enumValue = exp.getValue();
@@ -722,37 +768,50 @@ public final class JavaCodeGenerator {
                 final Type leftType = mTypeMap.get(exp.getLeftExpression());
                 if (leftType instanceof IntType || leftType instanceof EnumType) {
                     return new JavaEqualThanExpression(
-                            generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                            generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                            generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                            generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
                 }
                 else {
                     throw new UnsupportedOperationException("Unimplemented");
                 }
             }
             else if (expression instanceof FunctionDefinitionExpression exp) {
+                final MutableMap<String, Type> newConstantExplicitTypesInScope = constantExplicitTypesInScope.mutate();
+                for (FunctionParameter param : exp.getParameters()) {
+                    newConstantExplicitTypesInScope.put(param.getName(), param.getType());
+                }
+
                 final boolean simpleBody = canBeResolvedToJavaExpression(exp.getBody());
                 if (simpleBody) {
                     return new JavaSimpleLambdaExpression(
                             exp.getParameters().map(FunctionParameter::getName),
-                            generateExpression(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                            generateExpression(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, null));
                 }
                 else {
                     return new JavaComplexLambdaExpression(
                             exp.getParameters().map(FunctionParameter::getName),
-                            generateMethodCode(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                            generateMethodCode(exp.getBody(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope));
                 }
             }
             else if (expression instanceof FunctionExecutionExpression exp) {
                 if (exp.getFunction() instanceof ReferenceExpression funcRef) {
                     // TODO: Handle static methods
                     final String methodName = funcRef.getReference();
-                    final ImmutableList<JavaExpression> params = exp.getParameters().map(p -> generateExpression(p, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                    final ImmutableList<Type> methodParamTypes = ((FunctionType) constantExplicitTypesInScope.get(methodName)).getParameterTypes();
+                    ensureValidState(methodParamTypes.size() == exp.getParameters().size());
+
+                    final ImmutableList<JavaExpression> params = methodParamTypes.indexes().map(paramIndex -> {
+                        final Type tType = methodParamTypes.valueAt(paramIndex);
+                        return generateExpression(exp.getParameters().valueAt(paramIndex), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, tType);
+                    });
                     if (lambdaMethods.contains(methodName)) {
                         return new JavaMethodExecutionExpression(new JavaReferenceExpression(methodName), "apply", params);
                     }
                     else {
-                        final JavaExpression instance = methodsInScope.get(methodName);
-                        return new JavaMethodExecutionExpression(instance, methodName, params);
+                        final JavaExpression instance = methodsInScope.get(methodName, null);
+                        return (instance != null)?
+                                new JavaMethodExecutionExpression(instance, methodName, params) :
+                                new JavaStaticMethodExecutionExpression(staticMethodsInScope.get(methodName), methodName, params);
                     }
                 }
                 else {
@@ -763,15 +822,19 @@ public final class JavaCodeGenerator {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaGreaterOrEqualThanExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof IfExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getCondition()) instanceof EnumType enumType && enumType.isBooleanType());
                 return new JavaTernaryExpression(
-                        generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
+            }
+            else if (expression instanceof IsExpression exp) {
+                final JavaExpression left = generateExpression(exp.getLeft(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null);
+                return new JavaInstanceofExpression(left, exp.getTypeReference());
             }
             else if (expression instanceof IntegerLiteralExpression exp) {
                 return new JavaIntegerLiteralExpression(exp.getLiteral());
@@ -780,32 +843,44 @@ public final class JavaCodeGenerator {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaLowerThanExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof ModuleExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaModuleExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof MultiplicationExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaMultiplicationExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof OrExpression exp) {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof EnumType leftEnumType && leftEnumType.isBooleanType() &&
                         mTypeMap.get(exp.getRightExpression()) instanceof EnumType rightEnumType && rightEnumType.isBooleanType());
                 return new JavaOrExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else if (expression instanceof ReferenceExpression exp) {
-                return new JavaReferenceExpression(exp.getReference());
+                final JavaReferenceExpression javaRefExp = new JavaReferenceExpression(exp.getReference());
+                if (targetType instanceof RegisterType || targetType instanceof RegisterUnionType) {
+                    if (targetType.canFit(constantExplicitTypesInScope.get(exp.getReference()))) {
+                        return javaRefExp;
+                    }
+                    else {
+                        final JavaType castType = transformToJavaType(targetType, mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions);
+                        return new JavaCastExpression(javaRefExp, (JavaClassReference) castType);
+                    }
+                }
+                else {
+                    return javaRefExp;
+                }
             }
             else if (expression instanceof RegisterConstructionExpression exp) {
                 final JavaConstructor regConstructor = registerConstructorsInScope.get(exp.getType());
@@ -813,7 +888,7 @@ public final class JavaCodeGenerator {
                 final ImmutableList<JavaExpression> params = regConstructor.getParameters().map(variable -> {
                     for (Statement statement : exp.getStatements()) {
                         if (statement.getName().equals(variable.getName()) && statement instanceof ConstantDefinitionStatement constDef) {
-                            return generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope);
+                            return generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null);
                         }
                     }
 
@@ -824,7 +899,12 @@ public final class JavaCodeGenerator {
             else if (expression instanceof RegisterFieldAccessExpression exp) {
                 final Type type = mTypeMap.get(exp.getRegister());
                 if (type instanceof ArrayType && exp.getFieldName().equals(RegisterFieldAccessExpression.ARRAY_FIELD_LENGTH)) {
-                    return new JavaArrayLengthExpression(generateExpression(exp.getRegister(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                    return new JavaArrayLengthExpression(generateExpression(exp.getRegister(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
+                }
+                else if (type instanceof RegisterType regType && regType.getFields().containsKey(exp.getFieldName())) {
+                    final boolean isBooleanProperty = BuiltInScope.getInstance().getBooleanType() == mTypeMap.get(exp);
+                    final JavaExpression javaLeftExpression = generateExpression(exp.getRegister(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, type);
+                    return new JavaMethodExecutionExpression(javaLeftExpression, mCodeStyleForRegister.getterName(exp.getFieldName(), isBooleanProperty), ImmutableList.empty());
                 }
                 else {
                     throw new UnsupportedOperationException("Unimplemented");
@@ -837,8 +917,8 @@ public final class JavaCodeGenerator {
                 ensureValidState(mTypeMap.get(exp.getLeftExpression()) instanceof IntType &&
                         mTypeMap.get(exp.getRightExpression()) instanceof IntType);
                 return new JavaSubtractionExpression(
-                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope));
+                        generateExpression(exp.getLeftExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null),
+                        generateExpression(exp.getRightExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
             }
             else {
                 throw new UnsupportedOperationException("Unimplemented");
@@ -851,44 +931,78 @@ public final class JavaCodeGenerator {
                 Map<String, JavaConstructor> registerConstructorsInScope,
                 Set<String> lambdaMethods,
                 Map<String, JavaExpression> methodsInScope,
+                Map<String, JavaClassReference> staticMethodsInScope,
+                Map<String, Type> constantExplicitTypesInScope,
                 String output) {
             if (expression instanceof ComplexExpression exp) {
                 final ImmutableList.Builder<JavaStatement> builder = new ImmutableList.Builder<>();
+                final MutableMap<String, Type> newConstantExplicitTypesInScope = constantExplicitTypesInScope.mutate();
+                for (Statement statement : exp.getStatements()) {
+                    if (statement instanceof ConstantDefinitionStatement constDef) {
+                        newConstantExplicitTypesInScope.put(statement.getName(), mTypeMap.get(constDef.getExpression()));
+                    }
+                }
+
                 for (Statement statement : exp.getStatements()) {
                     if (statement instanceof ConstantDefinitionStatement constDef) {
                         if (constDef.getExpression() instanceof IfExpression) {
                             final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
                             builder.append(new JavaConstantDeclarationStatement(variable));
-                            for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, constDef.getName())) {
+                            for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, constDef.getName())) {
                                 builder.append(st);
                             }
                         }
                         else if (!(constDef.getExpression() instanceof FunctionDefinitionExpression)) {
                             final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
-                            builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)));
+                            builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, null)));
                         }
                     }
                 }
 
-                for (JavaStatement st : generateAssignment(exp.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, output)) {
+                for (JavaStatement st : generateAssignment(exp.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, output)) {
                     builder.append(st);
                 }
 
                 return builder.build();
             }
             else if (expression instanceof IfExpression exp) {
-                final JavaExpression condition = generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope);
+                final JavaExpression condition = generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null);
                 return new ImmutableList.Builder<JavaStatement>()
                         .append(new JavaIfStatement(condition,
-                                generateAssignment(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, output),
-                                generateAssignment(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, output)))
+                                generateAssignment(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, output),
+                                generateAssignment(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, output)))
                         .build();
+            }
+            else if (expression instanceof RegisterConstructionExpression exp) {
+                final ImmutableList.Builder<JavaStatement> builder = new ImmutableList.Builder<>();
+                final ImmutableList.Builder<JavaExpression> newParametersBuilder = new ImmutableList.Builder<>();
+                for (Statement statement : exp.getStatements()) {
+                    if (statement instanceof ConstantDefinitionStatement constDef) {
+                        if (canBeResolvedToJavaExpression(constDef.getExpression())) {
+                            newParametersBuilder.append(generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null));
+                        }
+                        else {
+                            final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
+                            builder.append(new JavaConstantDeclarationStatement(variable));
+                            for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, constDef.getName())) {
+                                builder.append(st);
+                            }
+
+                            newParametersBuilder.append(new JavaReferenceExpression(constDef.getName()));
+                        }
+                    }
+                }
+
+                final JavaConstructor regConstructor = registerConstructorsInScope.get(exp.getType());
+                final JavaClassReference regRef = regConstructor.getJavaClass().getReference();
+                builder.append(new JavaAssignmentStatement(new JavaReferenceExpression(output), new JavaNewExpression(regRef, newParametersBuilder.build())));
+                return builder.build();
             }
             else {
                 return new ImmutableList.Builder<JavaStatement>()
                         .append(new JavaAssignmentStatement(
                                 new JavaReferenceExpression(output),
-                                generateExpression(expression, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                                generateExpression(expression, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
         }
@@ -925,10 +1039,12 @@ public final class JavaCodeGenerator {
                 Set<JavaEnum> enumsInScope,
                 Map<String, JavaConstructor> registerConstructorsInScope,
                 Set<String> lambdaMethods,
-                Map<String, JavaExpression> methodsInScope) {
+                Map<String, JavaExpression> methodsInScope,
+                Map<String, JavaClassReference> staticMethodsInScope,
+                Map<String, Type> constantExplicitTypesInScope) {
             if (expression instanceof ArrayConcatenationExpression exp) {
                 return new ImmutableList.Builder<JavaStatement>()
-                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
             else if (expression instanceof ComplexExpression exp) {
@@ -940,30 +1056,34 @@ public final class JavaCodeGenerator {
                 }
 
                 final MutableSet<String> newLambdaMethods = lambdaMethods.mutate();
+                final MutableMap<String, Type> newConstantExplicitTypesInScope = constantExplicitTypesInScope.mutate();
                 for (Statement statement : exp.getStatements()) {
-                    if (statement instanceof ConstantDefinitionStatement constDef && constDef.getExpression() instanceof FunctionDefinitionExpression) {
-                        newLambdaMethods.add(statement.getName());
+                    if (statement instanceof ConstantDefinitionStatement constDef) {
+                        newConstantExplicitTypesInScope.put(statement.getName(), mTypeMap.get(constDef.getExpression()));
+                        if (constDef.getExpression() instanceof FunctionDefinitionExpression) {
+                            newLambdaMethods.add(statement.getName());
+                        }
                     }
                 }
 
                 final ImmutableList.Builder<JavaStatement> builder = new ImmutableList.Builder<>();
                 for (Statement statement : exp.getStatements()) {
                     if (statement instanceof ConstantDefinitionStatement constDef) {
-                        if (constDef.getExpression() instanceof IfExpression) {
+                        if (canBeResolvedToJavaExpression(constDef.getExpression())) {
                             final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
-                            builder.append(new JavaConstantDeclarationStatement(variable));
-                            for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope, constDef.getName())) {
-                                builder.append(st);
-                            }
+                            builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, null)));
                         }
                         else {
                             final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
-                            builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope)));
+                            builder.append(new JavaConstantDeclarationStatement(variable));
+                            for (JavaStatement st : generateAssignment(constDef.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope, constDef.getName())) {
+                                builder.append(st);
+                            }
                         }
                     }
                 }
 
-                for (JavaStatement st : generateMethodCode(exp.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope)) {
+                for (JavaStatement st : generateMethodCode(exp.getExpression(), newEnumsInScope, registerConstructorsInScope, newLambdaMethods, methodsInScope, staticMethodsInScope, newConstantExplicitTypesInScope)) {
                     builder.append(st);
                 }
 
@@ -971,30 +1091,72 @@ public final class JavaCodeGenerator {
             }
             else if (expression instanceof EnumValueLiteralExpression exp) {
                 return new ImmutableList.Builder<JavaStatement>()
-                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
             else if (expression instanceof FunctionExecutionExpression exp) {
                 return new ImmutableList.Builder<JavaStatement>()
-                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
             else if (expression instanceof IfExpression exp) {
-                final JavaExpression condition = generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope);
+                final JavaExpression condition = generateExpression(exp.getCondition(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null);
                 return new ImmutableList.Builder<JavaStatement>()
                         .append(new JavaIfStatement(condition,
-                                generateMethodCode(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope),
-                                generateMethodCode(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                                generateMethodCode(exp.getThenClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope),
+                                generateMethodCode(exp.getElseClause(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope)))
                         .build();
             }
             else if (expression instanceof RegisterConstructionExpression exp) {
-                return new ImmutableList.Builder<JavaStatement>()
-                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                final ImmutableList.Builder<JavaStatement> builder = new ImmutableList.Builder<>();
+                final RegisterType regType = (RegisterType) mTypeMap.get(exp);
+                final RegisterType.Definition regDef = regType.getDefinition();
+
+                final ImmutableList.Builder<Statement> newStatementsBuilder = new ImmutableList.Builder<>();
+                boolean somethingChanged = false;
+                for (Statement statement : exp.getStatements()) {
+                    if (statement instanceof ConstantDefinitionStatement constDef) {
+                        if (regDef.getFields().containsKey(constDef.getName())) {
+                            if (canBeResolvedToJavaExpression(constDef.getExpression())) {
+                                newStatementsBuilder.append(statement);
+                            }
+                            else {
+                                final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
+                                builder.append(new JavaConstantDeclarationStatement(variable));
+                                for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, constDef.getName())) {
+                                    builder.append(st);
+                                }
+                                newStatementsBuilder.append(new ConstantDefinitionStatement(constDef.getName(), new ReferenceExpression(constDef.getName()), constDef.isPublic()));
+                                somethingChanged = true;
+                            }
+                        }
+                        else {
+                            somethingChanged = true;
+                            if (canBeResolvedToJavaExpression(constDef.getExpression())) {
+                                final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
+                                builder.append(new JavaConstantDefinitionStatement(variable, generateExpression(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)));
+                            }
+                            else {
+                                final JavaVariable variable = new JavaVariable(constDef.getName(), transformToJavaType(mTypeMap.get(constDef.getExpression()), mDefinedEnums, mDefinedRegisters, mDefinedRegisterUnions, mDefinedFunctions));
+                                builder.append(new JavaConstantDeclarationStatement(variable));
+                                for (JavaStatement st : generateAssignment(constDef.getExpression(), enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, constDef.getName())) {
+                                    builder.append(st);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                final RegisterConstructionExpression modifiedExpression = somethingChanged?
+                        new RegisterConstructionExpression(exp.getType(), newStatementsBuilder.build()) : exp;
+
+                return builder
+                        .append(new JavaReturnStatement(generateExpression(modifiedExpression, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
             else if (expression instanceof StringLiteralExpression exp) {
                 return new ImmutableList.Builder<JavaStatement>()
-                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope)))
+                        .append(new JavaReturnStatement(generateExpression(exp, enumsInScope, registerConstructorsInScope, lambdaMethods, methodsInScope, staticMethodsInScope, constantExplicitTypesInScope, null)))
                         .build();
             }
             else {
@@ -1057,7 +1219,10 @@ public final class JavaCodeGenerator {
                         final ImmutableHashMap.Builder<String, Type> builder = new ImmutableHashMap.Builder<>();
                         for (String propertyName : aFields.keySet()) {
                             if (bFields.containsKey(propertyName)) {
-                                builder.put(propertyName, aFields.get(propertyName).getUnion(bFields.get(propertyName)));
+                                final Type newType = aFields.get(propertyName).getUnion(bFields.get(propertyName));
+                                if (newType != null) {
+                                    builder.put(propertyName, newType);
+                                }
                             }
                         }
 
@@ -1166,8 +1331,8 @@ public final class JavaCodeGenerator {
                             .build());
                 }
 
-                final ImmutableList<JavaVariable> constructorParameters = regDef.getFields().entries().map(fieldEntry ->
-                        new JavaVariable(fieldEntry.key(), transformToJavaType(fieldEntry.value(), allEnums, allRegisters, allRegisterUnions, allFunctions)));
+                final ImmutableList<JavaVariable> constructorParameters = regDef.getFieldNames().map(regFieldName ->
+                        new JavaVariable(regFieldName, transformToJavaType(regDef.getFields().get(regFieldName), allEnums, allRegisters, allRegisterUnions, allFunctions)));
                 final JavaReferenceExpression thisExpression = new JavaReferenceExpression("this");
                 final ImmutableList<JavaStatement> constructorStatements = regDef.getFields().entries().map(fieldEntry ->
                         new JavaAssignmentStatement(new JavaFieldAccessExpression(thisExpression, fieldEntry.key()), new JavaReferenceExpression(fieldEntry.key())));
@@ -1183,16 +1348,62 @@ public final class JavaCodeGenerator {
         final ImmutableMap<ConstantDefinitionStatement, MethodFinder.ScopeDefinitions> allStatementMethods = methodFinder.findAllMethods(statements, ImmutableHashSet.empty(), ImmutableHashMap.empty());
         final ImmutableMap<FunctionDefinitionExpression, JavaMethodReference> allMethods = buildMethodsMap(outputClass, allStatementMethods.keySet(), allEnums, allRegisters, allRegisterUnions, allFunctions);
 
-        final Generation generation = new Generation(allEnumClasses.toImmutable(), allStatementMethods, allEnums, allRegisters, allRegisterUnions, allFunctions);
+        final MutableMap<String, JavaClassReference> rootStaticMethods = MutableHashMap.empty();
         for (Statement statement : statements) {
-            if (statement instanceof ConstantDefinitionStatement constDef && constDef.getExpression() instanceof FunctionDefinitionExpression funcDef) {
-                final JavaMethodReference methodRef = allMethods.get(funcDef);
-                final int methodModifiers = JavaNormalClass.Modifiers.STATIC |
-                        (constDef.isPublic()? JavaNormalClass.Modifiers.PUBLIC : JavaNormalClass.Modifiers.PRIVATE);
+            if (statement instanceof ConstantDefinitionStatement constDef && constDef.getExpression() instanceof FunctionDefinitionExpression) {
+                rootStaticMethods.put(statement.getName(), mOutputClassRef);
+            }
+        }
 
-                final MethodFinder.ScopeDefinitions scopeDefinitions = allStatementMethods.get(constDef);
-                final ImmutableList<JavaStatement> javaStatements = generation.generateMethodCode(funcDef.getBody(), scopeDefinitions.getEnums(), scopeDefinitions.getRegisterConstructors(), ImmutableHashSet.empty(), ImmutableHashMap.empty());
-                outputClass.addMethod(methodRef, funcDef.getParameters().map(FunctionParameter::getName), methodModifiers, javaStatements);
+        final Generation generation = new Generation(allEnumClasses.toImmutable(), allStatementMethods, allEnums, allRegisters, allRegisterUnions, allFunctions);
+        final MutableSet<JavaEnum> enumsInRootScope = MutableHashSet.empty();
+        final MutableMap<String, JavaConstructor> registerConstructorsInRootScope = MutableHashMap.empty();
+
+        final MutableMap<String, Type> constantExplicitTypesInScope = MutableHashMap.empty();
+        for (Statement statement : statements) {
+            if (statement instanceof TypeDefinitionStatement typeDef) {
+                final JavaEnum statementEnum = allEnumClasses.get(typeDef, null);
+                if (statementEnum != null) {
+                    enumsInRootScope.add(statementEnum);
+                }
+                else {
+                    final JavaConstructor statementRegConstructor = allRegisterConstructors.get(typeDef, null);
+                    if (statementRegConstructor != null) {
+                        registerConstructorsInRootScope.put(statement.getName(), statementRegConstructor);
+                    }
+                }
+            }
+            else {
+                final ConstantDefinitionStatement constDef = (ConstantDefinitionStatement) statement;
+                constantExplicitTypesInScope.put(constDef.getName(), mTypeMap.get(constDef.getExpression()));
+            }
+        }
+
+        for (Statement statement : statements) {
+            if (statement instanceof ConstantDefinitionStatement constDef) {
+                if (constDef.getExpression() instanceof FunctionDefinitionExpression funcDef) {
+                    final MutableMap<String, Type> newConstantExplicitTypesInScope = constantExplicitTypesInScope.mutate();
+                    for (FunctionParameter param : funcDef.getParameters()) {
+                        newConstantExplicitTypesInScope.put(param.getName(), param.getType());
+                    }
+
+                    final JavaMethodReference methodRef = allMethods.get(funcDef);
+                    final int methodModifiers = JavaNormalClass.Modifiers.STATIC |
+                            (constDef.isPublic() ? JavaNormalClass.Modifiers.PUBLIC : JavaNormalClass.Modifiers.PRIVATE);
+
+                    final MethodFinder.ScopeDefinitions scopeDefinitions = allStatementMethods.get(constDef);
+                    final ImmutableList<JavaStatement> javaStatements = generation.generateMethodCode(funcDef.getBody(), scopeDefinitions.getEnums(), scopeDefinitions.getRegisterConstructors(), ImmutableHashSet.empty(), ImmutableHashMap.empty(), rootStaticMethods, newConstantExplicitTypesInScope);
+                    outputClass.addMethod(methodRef, funcDef.getParameters().map(FunctionParameter::getName), methodModifiers, javaStatements);
+                }
+                else {
+                    final JavaType fieldType = transformToJavaType(mTypeMap.get(constDef.getExpression()), allEnums, allRegisters, allRegisterUnions, allFunctions);
+                    final JavaFieldReference fieldReference = outputClass.newFieldReference(constDef.getName(), fieldType);
+                    final int fieldModifiers = JavaField.Modifiers.STATIC | JavaField.Modifiers.FINAL |
+                            (constDef.isPublic() ? JavaField.Modifiers.PUBLIC : JavaNormalClass.Modifiers.PRIVATE);
+
+                    final JavaExpression initialValueExpression = generation.generateExpression(constDef.getExpression(), enumsInRootScope, registerConstructorsInRootScope, ImmutableHashSet.empty(), ImmutableHashMap.empty(), rootStaticMethods, constantExplicitTypesInScope, null);
+                    outputClass.addField(fieldReference, fieldModifiers, initialValueExpression);
+                }
             }
         }
 

@@ -54,7 +54,7 @@ public final class WhenFalseScope extends AbstractChildScope {
             final Type definedType = resolveDefinedType(constantName, resolvedExpressions);
             final EnumType alwaysFalseType = BuiltInScope.getInstance().getAlwaysFalseType();
             try {
-                final ImmutableMap<String, Type> newRestrictionMap = mCondition.restrictionMap(alwaysFalseType, resolvedExpressions, restrictionMap);
+                final ImmutableMap<String, Type> newRestrictionMap = mCondition.restrictionMap(alwaysFalseType, this, resolvedExpressions, restrictionMap);
                 if (newRestrictionMap == null) {
                     return null;
                 }
