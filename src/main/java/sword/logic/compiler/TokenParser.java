@@ -52,196 +52,194 @@ public final class TokenParser {
         mRemainingCh = -1;
 
         Token result = null;
-        if (ch >= 0) {
-            while (result == null) {
-                if (mState == State.WAITING_FOR_TOKEN) {
-                    if (isValidTokenCharacter(ch)) {
-                        mBuilder = new StringBuilder();
-                        mBuilder.append((char) ch);
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.PARSING_TOKEN;
-                    }
-                    else if (ch == '=') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_EQUALS;
-                    }
-                    else if (ch == '-') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_MINUS;
-                    }
-                    else if (ch == '/') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_SLASH;
-                    }
-                    else if (ch == '>') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_GREATER_THAN;
-                    }
-                    else if (ch == '<') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_LOWER_THAN;
-                    }
-                    else if (ch == '!') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_EXCLAMATION;
-                    }
-                    else if (ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '{' || ch == '}' || ch == '+' || ch == '*' || ch == '%' || ch == '&' || ch == '|' || ch == ';' || ch == ':' || ch == ',') {
-                        result = new Token(mLine, mColumn, "" + ((char) ch));
-                    }
-                    else if (ch == '"') {
-                        mBuilder = new StringBuilder();
-                        mBuilder.append((char) ch);
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.PARSING_STRING_LITERAL;
-                    }
-                    else if (!isValidWhiteSpace(ch)) {
-                        throwSyntaxError("Unexpected character");
-                    }
-                }
-                else if (mState == State.PARSING_TOKEN) {
-                    if (isValidTokenCharacter(ch)) {
-                        mBuilder.append((char) ch);
-                    }
-                    else if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '+' || ch == '%' || ch == ':' || ch == ',' || ch == ';') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
-                        mRemainingCh = ch;
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (ch == '=') {
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_EQUALS;
-                    }
-                    else if (ch == '.') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.LAST_WAS_DOT;
-                    }
-                    else {
-                        throwSyntaxError("Unexpected character");
-                    }
-                }
-                else if (mState == State.LAST_WAS_EQUALS) {
-                    if (ch == '=') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "==");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "=");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected '=' or whitespace after '='");
-                    }
-                }
-                else if (mState == State.LAST_WAS_DOT) {
-                    if (ch == '.') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "..");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (isValidTokenCharacter(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, ".");
-                        mBuilder = new StringBuilder();
-                        mBuilder.append((char) ch);
-                        mTokenStartLine = mLine;
-                        mTokenStartColumn = mColumn;
-                        mState = State.PARSING_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected '.' after '.'");
-                    }
-                }
-                else if (mState == State.LAST_WAS_MINUS) {
-                    if (ch == '>') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "->");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "-");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected '>' after '-'");
-                    }
-                }
-                else if (mState == State.LAST_WAS_SLASH) {
-                    if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "/");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected whitespace after '/'");
-                    }
-                }
-                else if (mState == State.LAST_WAS_GREATER_THAN) {
-                    if (ch == '=') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, ">=");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, ">");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected whitespace after '>'");
-                    }
-                }
-                else if (mState == State.LAST_WAS_LOWER_THAN) {
-                    if (ch == '=') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "<=");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else if (isValidWhiteSpace(ch)) {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "<");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected whitespace after '<'");
-                    }
-                }
-                else if (mState == State.LAST_WAS_EXCLAMATION) {
-                    if (ch == '=') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, "!=");
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
-                    else {
-                        throwSyntaxError("Expected '=' after '!'");
-                    }
-                }
-                else if (mState == State.PARSING_STRING_LITERAL) {
+        while (result == null && ch >= 0) {
+            if (mState == State.WAITING_FOR_TOKEN) {
+                if (isValidTokenCharacter(ch)) {
+                    mBuilder = new StringBuilder();
                     mBuilder.append((char) ch);
-                    if (ch == '"') {
-                        result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
-                        mState = State.WAITING_FOR_TOKEN;
-                    }
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.PARSING_TOKEN;
                 }
+                else if (ch == '=') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_EQUALS;
+                }
+                else if (ch == '-') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_MINUS;
+                }
+                else if (ch == '/') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_SLASH;
+                }
+                else if (ch == '>') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_GREATER_THAN;
+                }
+                else if (ch == '<') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_LOWER_THAN;
+                }
+                else if (ch == '!') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_EXCLAMATION;
+                }
+                else if (ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '{' || ch == '}' || ch == '+' || ch == '*' || ch == '%' || ch == '&' || ch == '|' || ch == ';' || ch == ':' || ch == ',') {
+                    result = new Token(mLine, mColumn, "" + ((char) ch));
+                }
+                else if (ch == '"') {
+                    mBuilder = new StringBuilder();
+                    mBuilder.append((char) ch);
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.PARSING_STRING_LITERAL;
+                }
+                else if (!isValidWhiteSpace(ch)) {
+                    throwSyntaxError("Unexpected character");
+                }
+            }
+            else if (mState == State.PARSING_TOKEN) {
+                if (isValidTokenCharacter(ch)) {
+                    mBuilder.append((char) ch);
+                }
+                else if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '+' || ch == '%' || ch == ':' || ch == ',' || ch == ';') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
+                    mRemainingCh = ch;
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (ch == '=') {
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_EQUALS;
+                }
+                else if (ch == '.') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.LAST_WAS_DOT;
+                }
+                else {
+                    throwSyntaxError("Unexpected character");
+                }
+            }
+            else if (mState == State.LAST_WAS_EQUALS) {
+                if (ch == '=') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "==");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "=");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected '=' or whitespace after '='");
+                }
+            }
+            else if (mState == State.LAST_WAS_DOT) {
+                if (ch == '.') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "..");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (isValidTokenCharacter(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, ".");
+                    mBuilder = new StringBuilder();
+                    mBuilder.append((char) ch);
+                    mTokenStartLine = mLine;
+                    mTokenStartColumn = mColumn;
+                    mState = State.PARSING_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected '.' after '.'");
+                }
+            }
+            else if (mState == State.LAST_WAS_MINUS) {
+                if (ch == '>') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "->");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "-");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected '>' after '-'");
+                }
+            }
+            else if (mState == State.LAST_WAS_SLASH) {
+                if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "/");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected whitespace after '/'");
+                }
+            }
+            else if (mState == State.LAST_WAS_GREATER_THAN) {
+                if (ch == '=') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, ">=");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, ">");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected whitespace after '>'");
+                }
+            }
+            else if (mState == State.LAST_WAS_LOWER_THAN) {
+                if (ch == '=') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "<=");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else if (isValidWhiteSpace(ch)) {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "<");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected whitespace after '<'");
+                }
+            }
+            else if (mState == State.LAST_WAS_EXCLAMATION) {
+                if (ch == '=') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, "!=");
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+                else {
+                    throwSyntaxError("Expected '=' after '!'");
+                }
+            }
+            else if (mState == State.PARSING_STRING_LITERAL) {
+                mBuilder.append((char) ch);
+                if (ch == '"') {
+                    result = new Token(mTokenStartLine, mTokenStartColumn, mBuilder.toString());
+                    mState = State.WAITING_FOR_TOKEN;
+                }
+            }
 
-                if (mRemainingCh == -1) {
-                    if (ch == '\n') {
-                        mLine++;
-                        mColumn = 1;
-                    }
-                    else {
-                        mColumn++;
-                    }
+            if (mRemainingCh == -1) {
+                if (ch == '\n') {
+                    mLine++;
+                    mColumn = 1;
                 }
+                else {
+                    mColumn++;
+                }
+            }
 
-                if (result == null) {
-                    ch = mStream.read();
-                }
+            if (result == null) {
+                ch = mStream.read();
             }
         }
 
