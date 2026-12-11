@@ -53,7 +53,7 @@ public final class ReferenceExpression implements Expression {
     }
 
     @Override
-    public ImmutableMap<String, Type> restrictionMap(Type resultType, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
+    public ImmutableMap<String, Type> restrictionMap(Type resultType, TypeAliasResolver typeAliasResolver, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
         final Type thisType = resolvedExpressions.get(this, null);
         if (thisType == null) {
             return null;
@@ -61,7 +61,7 @@ public final class ReferenceExpression implements Expression {
         else {
             final Type newType = restrictionMap.get(mReference.getText(), thisType).getIntersection(resultType);
             if (newType == null) {
-                throw new ImpossibleSituationException("Unable to match retricted type");
+                throw new ImpossibleSituationException("Unable to match restricted type");
             }
 
             return restrictionMap.put(mReference.getText(), newType);

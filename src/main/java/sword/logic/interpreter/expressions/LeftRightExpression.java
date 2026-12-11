@@ -814,7 +814,7 @@ public final class LeftRightExpression implements Expression {
     }
 
     @Override
-    public ImmutableMap<String, Type> restrictionMap(Type resultType, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
+    public ImmutableMap<String, Type> restrictionMap(Type resultType, TypeAliasResolver typeAliasResolver, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
         final Type thisType = resolvedExpressions.get(this, null);
         if (thisType == null) {
             return null;
@@ -831,7 +831,7 @@ public final class LeftRightExpression implements Expression {
                             for (String value : range) {
                                 if (resultIntType.contains(IntegerLiteralOperations.module(value, rightValue))) {
                                     try {
-                                        final ImmutableMap<String, Type> newMap = mLeft.restrictionMap(IntType.withUniqueValue(value), resolvedExpressions, restrictionMap);
+                                        final ImmutableMap<String, Type> newMap = mLeft.restrictionMap(IntType.withUniqueValue(value), typeAliasResolver, resolvedExpressions, restrictionMap);
                                         if (accRestrictionMap == null) {
                                             accRestrictionMap = newMap;
                                         }
@@ -881,10 +881,10 @@ public final class LeftRightExpression implements Expression {
                             if (mRight.isIndependent() && rightIntType.hasUniqueValue()) {
                                 final String rightValue = rightIntType.getRanges().first().getMin();
                                 if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE)) {
-                                    return mLeft.restrictionMap(IntType.withUniqueValue(rightValue), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(IntType.withUniqueValue(rightValue), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
-                                    return mLeft.restrictionMap(IntType.getAnyIntType().exclude(rightValue), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(IntType.getAnyIntType().exclude(rightValue), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else {
                                     throw new UnsupportedOperationException("Unimplemented");
@@ -906,11 +906,11 @@ public final class LeftRightExpression implements Expression {
                                     final ImmutableSet<String> newValues = new ImmutableHashSet.Builder<String>()
                                             .add(rightValue)
                                             .build();
-                                    return mLeft.restrictionMap(new EnumType(leftEnumType.getDefinition(), newValues), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(new EnumType(leftEnumType.getDefinition(), newValues), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
                                     final ImmutableSet<String> newValues = leftEnumType.getDefinition().getPossibleValues().toSet().remove(rightValue);
-                                    return mLeft.restrictionMap(new EnumType(leftEnumType.getDefinition(), newValues), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(new EnumType(leftEnumType.getDefinition(), newValues), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else {
                                     throw new UnsupportedOperationException("Unimplemented");
@@ -939,10 +939,10 @@ public final class LeftRightExpression implements Expression {
                             if (mRight.isIndependent() && rightIntType.hasUniqueValue()) {
                                 final String rightValue = rightIntType.getRanges().first().getMin();
                                 if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE)) {
-                                    return mLeft.restrictionMap(IntType.getAnyIntType().exclude(rightValue), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(IntType.getAnyIntType().exclude(rightValue), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
-                                    return mLeft.restrictionMap(IntType.withUniqueValue(rightValue), resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(IntType.withUniqueValue(rightValue), typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else {
                                     throw new UnsupportedOperationException("Unimplemented");
@@ -981,7 +981,7 @@ public final class LeftRightExpression implements Expression {
                                     throw new UnsupportedOperationException("Unimplemented");
                                 }
 
-                                return mLeft.restrictionMap(newType, resolvedExpressions, restrictionMap);
+                                return mLeft.restrictionMap(newType, typeAliasResolver, resolvedExpressions, restrictionMap);
                             }
                             else {
                                 throw new UnsupportedOperationException("Unimplemented");
@@ -1007,12 +1007,12 @@ public final class LeftRightExpression implements Expression {
                                 if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE)) {
                                     final String rightValue = rightIntType.getRanges().first().getMin();
                                     final IntType newType = new IntType(leftIntType.getRanges().first().getMin(), IntegerLiteralOperations.subtraction(rightValue, "1"));
-                                    return mLeft.restrictionMap(newType, resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(newType, typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
                                     final String rightValue = rightIntType.getRanges().first().getMin();
                                     final IntType newType = new IntType(rightValue, leftIntType.getRanges().last().getMax());
-                                    return mLeft.restrictionMap(newType, resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(newType, typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else {
                                     throw new UnsupportedOperationException("Unimplemented");
@@ -1039,8 +1039,8 @@ public final class LeftRightExpression implements Expression {
                     if (leftType instanceof EnumType) {
                         ensureValidState(rightType instanceof EnumType);
                         if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE)) {
-                            final ImmutableMap<String, Type> newRestrictionMap = mLeft.restrictionMap(resultType, resolvedExpressions, restrictionMap);
-                            return (newRestrictionMap == null)? null : mRight.restrictionMap(resultType, resolvedExpressions, newRestrictionMap);
+                            final ImmutableMap<String, Type> newRestrictionMap = mLeft.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
+                            return (newRestrictionMap == null)? null : mRight.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, newRestrictionMap);
                         }
                         else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
                             final EnumType newLeftType;
@@ -1052,7 +1052,7 @@ public final class LeftRightExpression implements Expression {
                             }
 
                             if (newLeftType.getValues().size() == 1 && newLeftType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE)) {
-                                return mRight.restrictionMap(resultType, resolvedExpressions, restrictionMap);
+                                return mRight.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
                             }
                             else {
                                 final EnumType newRightType;
@@ -1064,7 +1064,7 @@ public final class LeftRightExpression implements Expression {
                                 }
 
                                 return (newRightType.getValues().size() == 1 && newRightType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_TRUE))?
-                                        mLeft.restrictionMap(resultType, resolvedExpressions, restrictionMap) : restrictionMap;
+                                        mLeft.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap) : restrictionMap;
                             }
                         }
                         else {
@@ -1093,7 +1093,7 @@ public final class LeftRightExpression implements Expression {
                             }
 
                             if (newLeftType.getValues().size() == 1 && newLeftType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
-                                return mRight.restrictionMap(resultType, resolvedExpressions, restrictionMap);
+                                return mRight.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
                             }
                             else {
                                 final EnumType newRightType;
@@ -1105,11 +1105,11 @@ public final class LeftRightExpression implements Expression {
                                 }
 
                                 if (newRightType.getValues().size() == 1 && newRightType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
-                                    return mLeft.restrictionMap(resultType, resolvedExpressions, restrictionMap);
+                                    return mLeft.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
                                 }
                                 else {
-                                    final ImmutableMap<String, Type> leftRestrictionMap = mLeft.restrictionMap(resultType, resolvedExpressions, restrictionMap);
-                                    final ImmutableMap<String, Type> rightRestrictionMap = mRight.restrictionMap(resultType, resolvedExpressions, restrictionMap);
+                                    final ImmutableMap<String, Type> leftRestrictionMap = mLeft.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
+                                    final ImmutableMap<String, Type> rightRestrictionMap = mRight.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
                                     if (leftRestrictionMap.keySet().equals(rightRestrictionMap.keySet()) && leftRestrictionMap.allMatch(t -> t instanceof IntType) && rightRestrictionMap.allMatch(t -> t instanceof IntType)) {
                                         return leftRestrictionMap.keySet().assign(name -> ((IntType) leftRestrictionMap.get(name)).getUnion((IntType) rightRestrictionMap.get(name)));
                                     }
@@ -1120,8 +1120,8 @@ public final class LeftRightExpression implements Expression {
                             }
                         }
                         else if (resultEnumType.getValues().size() == 1 && resultEnumType.getValues().valueAt(0).equals(TypeConstants.BOOLEAN_VALUE_FALSE)) {
-                            final ImmutableMap<String, Type> newRestrictionMap = mLeft.restrictionMap(resultType, resolvedExpressions, restrictionMap);
-                            return (newRestrictionMap == null)? null : mRight.restrictionMap(resultType, resolvedExpressions, newRestrictionMap);
+                            final ImmutableMap<String, Type> newRestrictionMap = mLeft.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, restrictionMap);
+                            return (newRestrictionMap == null)? null : mRight.restrictionMap(resultType, typeAliasResolver, resolvedExpressions, newRestrictionMap);
                         }
                         else {
                             throw new UnsupportedOperationException("Unimplemented");

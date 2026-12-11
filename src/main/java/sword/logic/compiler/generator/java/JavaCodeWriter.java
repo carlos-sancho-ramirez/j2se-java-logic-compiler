@@ -123,11 +123,17 @@ public final class JavaCodeWriter {
                 fieldSignature.append("final ");
             }
 
-            out.println(fieldSignature
+            fieldSignature
                     .append(field.getType().getTypeText(importedClassReferences))
                     .append(" ")
-                    .append(field.getName())
-                    .append(";"));
+                    .append(field.getName());
+
+            if (field.getInitialValueExpression() != null) {
+                fieldSignature.append(" = ")
+                        .append(field.getInitialValueExpression().getText(importedClassReferences, classFormatter));
+            }
+
+            out.println(fieldSignature.append(";"));
         }
 
         for (JavaConstructor constructor : javaClass.getConstructors()) {

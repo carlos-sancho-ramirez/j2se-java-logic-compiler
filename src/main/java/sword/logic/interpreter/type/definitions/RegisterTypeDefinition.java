@@ -5,6 +5,7 @@ import sword.collections.ImmutableList;
 import sword.collections.ImmutableListExtensions;
 import sword.collections.ImmutableMap;
 import sword.logic.interpreter.UnresolvedTypeReferenceException;
+import sword.logic.types.RegisterField;
 import sword.logic.types.RegisterType;
 import sword.logic.types.Type;
 
@@ -21,9 +22,9 @@ public final class RegisterTypeDefinition implements TypeDefinition {
 
     @Override
     public RegisterType resolve(TypeAliasResolver resolver) throws UnresolvedTypeReferenceException {
-        final ImmutableMap.Builder<String, Type> fieldsBuilder = new ImmutableHashMap.Builder<>();
+        final ImmutableList.Builder<RegisterField> fieldsBuilder = new ImmutableList.Builder<>();
         for (FunctionParameter param : mFields) {
-            fieldsBuilder.put(param.getName().getText(), param.getType().resolve(resolver));
+            fieldsBuilder.append(new RegisterField(param.getName().getText(), param.getType().resolve(resolver)));
         }
 
         final RegisterType.Definition def = new RegisterType.Definition(fieldsBuilder.build());

@@ -2,6 +2,7 @@ package sword.logic.types;
 
 import sword.collections.ImmutableHashMap;
 import sword.collections.ImmutableHashSet;
+import sword.collections.ImmutableList;
 import sword.collections.ImmutableMap;
 import sword.collections.ImmutableSet;
 
@@ -16,7 +17,7 @@ public final class RegisterType implements Type {
         ensureNonNull(definition);
         ensureValidArguments(restrictedFields.keySet().size() == restrictedFields.size() &&
                 restrictedFields.keySet().allMatch(key -> {
-                    final Type defType = definition.mFields.get(key);
+                    final Type defType = definition.getFields().get(key);
                     final Type restrictedType = restrictedFields.get(key);
                     return !defType.equals(restrictedType) && defType.canFit(restrictedType);
                 }));
@@ -29,7 +30,7 @@ public final class RegisterType implements Type {
     }
 
     public ImmutableMap<String, Type> getFields() {
-        return mDefinition.mFields.putAll(mRestrictedFields);
+        return mDefinition.getFields().putAll(mRestrictedFields);
     }
 
     private interface Operation {
@@ -48,7 +49,7 @@ public final class RegisterType implements Type {
             if (newType == null) {
                 return null;
             }
-            else if (!newType.equals(mDefinition.mFields.get(fieldName))) {
+            else if (!newType.equals(mDefinition.getFields().get(fieldName))) {
                 builder.put(fieldName, newType);
             }
         }
@@ -87,8 +88,16 @@ public final class RegisterType implements Type {
 
     @Override
     public Type getIntersection(Type other) {
-        return (other instanceof RegisterType that && mDefinition == that.mDefinition)?
-                performOperation(that, Type::getIntersection) : null;
+        if (other instanceof RegisterType that && mDefinition == that.mDefinition) {
+            return performOperation(that, Type::getIntersection);
+        }
+        else if (other instanceof RegisterUnionType that) {
+            final int index = that.getRegisters().indexWhere(r -> r.getDefinition() == mDefinition);
+            return (index < 0)? null : getIntersection(that.getRegisters().valueAt(index));
+        }
+        else {
+            return null;
+        }
     }
 
     @Override
@@ -109,15 +118,47 @@ public final class RegisterType implements Type {
      * 2 Registers will be considered to be the same type if both register type points to the same definition instance.
      */
     public static final class Definition {
-        private final ImmutableMap<String, Type> mFields;
+        private final ImmutableList<RegisterField> mFields;
+        private ImmutableList<String> mFieldNames;
+        private ImmutableMap<String, Type> mFieldMap;
 
-        public Definition(ImmutableMap<String, Type> fields) {
-            ensureValidArguments(!fields.isEmpty() && fields.keySet().size() == fields.size());
+        public Definition(ImmutableList<RegisterField> fields) {
+            ensureValidArguments(!fields.isEmpty() && fields.map(RegisterField::getName).toSet().size() == fields.size());
             mFields = fields;
         }
 
+        /**
+         * Return a list of all fields declared for this register in the same order they have been declared in the source code.
+         * <p>
+         * Note that this list will contain at least one element, so it will never be null.
+         * Also note that, even if this is a list to ensure a proper order, none of the names is repeated within the list.
+         *
+         * @return The list of all field names for this register in the same order they have been declared in the source code.
+         */
+        public ImmutableList<String> getFieldNames() {
+            if (mFieldNames == null) {
+                mFieldNames = mFields.map(RegisterField::getName);
+            }
+
+            return mFieldNames;
+        }
+
+        /**
+         * Return a map containing the type of each field according to its name.
+         * <p>
+         * This is intentionally a map, instead of a list, in order to make searches on it faster.
+         * Note that the order of the names within this map may NOT be the order in which fields have been declared in the source file.
+         *
+         * @return A map matching each field name with its corresponding type, as declared in the source code.
+         */
         public ImmutableMap<String, Type> getFields() {
-            return mFields;
+            if (mFieldMap == null) {
+                mFieldMap = getFieldNames()
+                        .toSet()
+                        .assign(name -> mFields.findFirst(f -> f.getName().equals(name), null).getType());
+            }
+
+            return mFieldMap;
         }
     }
 }

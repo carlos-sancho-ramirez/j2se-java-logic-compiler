@@ -1,5 +1,6 @@
 package sword.logic.interpreter.expressions;
 
+import sword.collections.ImmutableListExtensions;
 import sword.collections.ImmutableMap;
 import sword.collections.ImmutableSet;
 import sword.collections.Map;
@@ -8,14 +9,15 @@ import sword.logic.compiler.SemanticErrorException;
 import sword.logic.compiler.UnresolvedReferenceException;
 import sword.logic.interpreter.Finder;
 import sword.logic.interpreter.ImpossibleSituationException;
+import sword.logic.interpreter.Token;
 import sword.logic.interpreter.UnresolvedTypeReferenceException;
 import sword.logic.interpreter.scopes.Scope;
 import sword.logic.interpreter.type.definitions.TypeAliasResolver;
-import sword.logic.interpreter.Token;
 import sword.logic.types.ArrayType;
 import sword.logic.types.EmptyArrayType;
 import sword.logic.types.IntType;
 import sword.logic.types.RegisterType;
+import sword.logic.types.RegisterUnionType;
 import sword.logic.types.Type;
 import sword.logic.types.TypeConstants;
 
@@ -64,6 +66,18 @@ public final class RegisterFieldAccessExpression implements Expression {
                     throw new SemanticErrorException("Unknown field name", mFieldName.getLine(), mFieldName.getColumn());
                 }
             }
+            else if (rawType instanceof RegisterUnionType regUnion) {
+                final String fieldNameText = mFieldName.getText();
+                return ImmutableListExtensions.mapThrowing(regUnion.getRegisters().toList(), regType -> {
+                    final ImmutableMap<String, Type> fields = regType.getFields();
+                    if (fields.containsKey(fieldNameText)) {
+                        return fields.get(fieldNameText);
+                    }
+                    else {
+                        throw new SemanticErrorException("Unknown field name", mFieldName.getLine(), mFieldName.getColumn());
+                    }
+                }).reduce(Type::getUnion);
+            }
             else if (rawType instanceof ArrayType arrayType) {
                 if (mFieldName.getText().equals(ARRAY_FIELD_LENGTH)) {
                     return arrayType.getLengthType();
@@ -95,7 +109,7 @@ public final class RegisterFieldAccessExpression implements Expression {
     }
 
     @Override
-    public ImmutableMap<String, Type> restrictionMap(Type resultType, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
+    public ImmutableMap<String, Type> restrictionMap(Type resultType, TypeAliasResolver typeAliasResolver, Map<Expression, Type> resolvedExpressions, ImmutableMap<String, Type> restrictionMap) throws ImpossibleSituationException {
         final Type rawRegType = resolvedExpressions.get(mRegister, null);
         final Type rawThisType = resolvedExpressions.get(this, null);
         if (rawRegType == null || rawThisType == null) {
@@ -112,7 +126,7 @@ public final class RegisterFieldAccessExpression implements Expression {
                         new ArrayType(validLengthResultType, arrayType.getItemType());
             }
 
-            return mRegister.restrictionMap(newArrayType, resolvedExpressions, restrictionMap);
+            return mRegister.restrictionMap(newArrayType, typeAliasResolver, resolvedExpressions, restrictionMap);
         }
         else {
             throw new UnsupportedOperationException("Unimplemented");
