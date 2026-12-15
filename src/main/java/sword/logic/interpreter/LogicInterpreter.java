@@ -1,6 +1,7 @@
 package sword.logic.interpreter;
 
 import sword.collections.*;
+import sword.logic.compiler.InvalidCircularDependencyErrorException;
 import sword.logic.compiler.SemanticErrorException;
 import sword.logic.compiler.SyntaxErrorException;
 import sword.logic.compiler.TokenParser;
@@ -1049,6 +1050,21 @@ public final class LogicInterpreter {
         return scopeMap.toImmutable();
     }
 
+    private void preventInvalidCircularDependencies(ImmutableSet<sword.logic.interpreter.statements.ConstantDefinitionStatement> allConstDefs) throws InvalidCircularDependencyErrorException {
+        for (ConstantDefinitionStatement constDef : allConstDefs) {
+            if (constDef.getExpression() instanceof FunctionDefinitionExpression) {
+                // TODO: Implement checks for circular dependencies among functions
+            }
+            else {
+                if (constDef.getExpression().dependencies().contains(constDef.getName().getText())) {
+                    throw new InvalidCircularDependencyErrorException("Invalid circular dependency. Constant '" + constDef.getName().getText() + "' depends on itself", constDef.getName().getLine(), constDef.getName().getColumn());
+                }
+
+                // TODO: We should also check cross dependencies like a = b + 1;b = a - 1;
+            }
+        }
+    }
+
     private ImmutableMap<Expression, Type> obtainTypeExpressions(ImmutableMap<Finder, Scope> scopeMap) throws UnresolvedTypeReferenceException, UnresolvedReferenceException, UnresolvedEnumValueException, SemanticErrorException {
         final ImmutableSet<Expression> allExpressions = scopeMap.keySet().filter(k -> k instanceof Expression).map(k -> (Expression) k).toSet();
         final MutableMap<Expression, Type> typedExpressions = MutableHashMap.empty();
@@ -1293,11 +1309,15 @@ public final class LogicInterpreter {
         return result;
     }
 
-    public Result interpret() throws IOException, SyntaxErrorException, SemanticErrorException, UnexpectedEndOfFileException, UnresolvedTypeReferenceException, UnresolvedEnumValueException, UnresolvedReferenceException {
+    public Result interpret() throws IOException, SyntaxErrorException, SemanticErrorException, InvalidCircularDependencyErrorException, UnexpectedEndOfFileException, UnresolvedTypeReferenceException, UnresolvedEnumValueException, UnresolvedReferenceException {
         final ImmutableList<Statement> allStatements = obtainSyntaxTree();
         final Logger logger = new LoggerImpl(true);
         final ImmutableList<Statement> statements = removeUnusedStatements(allStatements, logger);
         final ImmutableMap<Finder, Scope> initialScopeMap = obtainScopeMap(statements);
+        preventInvalidCircularDependencies(initialScopeMap.keySet()
+                .filter(f -> f instanceof ConstantDefinitionStatement)
+                .map(f -> (ConstantDefinitionStatement) f)
+                .toSet());
         final ImmutableMap<Expression, Type> obtainedTypeExpressions = obtainTypeExpressions(initialScopeMap);
         final OptimizationResult optimizationResult = optimizeTypeExpressions(initialScopeMap, obtainedTypeExpressions, logger);
         final ImmutableMap<Finder, Scope> scopeMap = optimizationResult.getScopeMap();

@@ -166,6 +166,9 @@ public final class Main {
             catch (UnresolvedReferenceException e) {
                 System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
             }
+            catch (InvalidCircularDependencyErrorException e) {
+                System.err.println(e.getMessage() + " at " + parameters.sourceFilePath + ":" + e.getLine() + ":" + e.getColumn());
+            }
             catch (IOException e) {
                 System.err.println("Unable to read file " + parameters.sourceFilePath);
             }
