@@ -88,8 +88,16 @@ public final class RegisterType implements Type {
 
     @Override
     public Type getIntersection(Type other) {
-        return (other instanceof RegisterType that && mDefinition == that.mDefinition)?
-                performOperation(that, Type::getIntersection) : null;
+        if (other instanceof RegisterType that && mDefinition == that.mDefinition) {
+            return performOperation(that, Type::getIntersection);
+        }
+        else if (other instanceof RegisterUnionType that) {
+            final int index = that.getRegisters().indexWhere(r -> r.getDefinition() == mDefinition);
+            return (index < 0)? null : getIntersection(that.getRegisters().valueAt(index));
+        }
+        else {
+            return null;
+        }
     }
 
     @Override
