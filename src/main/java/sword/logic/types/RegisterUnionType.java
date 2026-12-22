@@ -81,4 +81,14 @@ public final class RegisterUnionType implements Type {
             return null;
         }
     }
+
+    public int hashCode() {
+        return mRegisters.map(RegisterType::hashCode).reduce(Integer::sum);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        return this == obj || obj instanceof RegisterUnionType that &&
+                mRegisters.equalSet(that.mRegisters);
+    }
 }
