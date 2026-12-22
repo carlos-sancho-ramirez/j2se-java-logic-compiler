@@ -1152,17 +1152,17 @@ public final class JavaCodeGenerator {
                 final JavaNormalClass cls = classRef.newClass(implementingInterfaces, classModifiers);
                 allNormalClasses.append(cls);
 
-                for (Map.Entry<String, Type> fieldEntry : regDef.getFields().entries()) {
-                    final String fieldName = mCodeStyleForRegister.propertyName(fieldEntry.key());
+                for (String regFieldName : regDef.getFieldNames()) {
+                    final String javaFieldName = mCodeStyleForRegister.propertyName(regFieldName);
                     final int modifiers = JavaField.Modifiers.PRIVATE | JavaField.Modifiers.FINAL;
-                    final JavaType propertyType = transformToJavaType(fieldEntry.value(), allEnums, allRegisters, allRegisterUnions, allFunctions);
-                    cls.addField(fieldName, propertyType, modifiers);
+                    final JavaType propertyType = transformToJavaType(regDef.getFields().get(regFieldName), allEnums, allRegisters, allRegisterUnions, allFunctions);
+                    cls.addField(cls.newFieldReference(javaFieldName, propertyType), modifiers);
 
                     final boolean isBooleanProperty = propertyType == JavaBooleanType.getInstance();
-                    final String getterMethodName = mCodeStyleForRegister.getterName(fieldEntry.key(), isBooleanProperty);
+                    final String getterMethodName = mCodeStyleForRegister.getterName(regFieldName, isBooleanProperty);
                     final JavaMethodReference methodReference = cls.newMethodReference(getterMethodName, ImmutableList.empty(), propertyType);
                     cls.addMethod(methodReference, ImmutableList.empty(), JavaMethod.Modifiers.PUBLIC, new ImmutableList.Builder<JavaStatement>()
-                            .append(new JavaReturnStatement(new JavaReferenceExpression(fieldName)))
+                            .append(new JavaReturnStatement(new JavaReferenceExpression(javaFieldName)))
                             .build());
                 }
 

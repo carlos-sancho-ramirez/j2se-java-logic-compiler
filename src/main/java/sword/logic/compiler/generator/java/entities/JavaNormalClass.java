@@ -2,6 +2,7 @@ package sword.logic.compiler.generator.java.entities;
 
 import sword.collections.ImmutableList;
 import sword.collections.MutableList;
+import sword.logic.compiler.generator.java.expressions.JavaExpression;
 import sword.logic.compiler.generator.java.statements.JavaStatement;
 import sword.logic.compiler.generator.java.types.JavaType;
 
@@ -92,11 +93,23 @@ public final class JavaNormalClass implements JavaClass {
         return mAddedMethods.toImmutable();
     }
 
-    public JavaField addField(String fieldName, JavaType type, int modifiers) {
-        ensureValidState(mAddedFields.allMatch(f -> !f.getName().equals(fieldName)));
-        final JavaField newField = new JavaField(this, new JavaVariable(fieldName, type), modifiers);
+    public JavaFieldReference newFieldReference(JavaVariable variable) {
+        return new JavaFieldReference(this, variable);
+    }
+
+    public JavaFieldReference newFieldReference(String fieldName, JavaType fieldType) {
+        return newFieldReference(new JavaVariable(fieldName, fieldType));
+    }
+
+    public JavaField addField(JavaFieldReference reference, int modifiers, JavaExpression initialValueExpression) {
+        ensureValidState(mAddedFields.allMatch(f -> !f.getName().equals(reference.getName())));
+        final JavaField newField = new JavaField(reference, modifiers, initialValueExpression);
         mAddedFields.append(newField);
         return newField;
+    }
+
+    public JavaField addField(JavaFieldReference reference, int modifiers) {
+        return addField(reference, modifiers, null);
     }
 
     public JavaConstructor addConstructor(

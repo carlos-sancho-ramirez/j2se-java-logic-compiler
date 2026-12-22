@@ -1,6 +1,9 @@
 package sword.logic.compiler.generator.java.entities;
 
+import sword.logic.compiler.generator.java.expressions.JavaExpression;
 import sword.logic.compiler.generator.java.types.JavaType;
+
+import java.util.Objects;
 
 import static sword.logic.compiler.PreconditionUtils.ensureNonNull;
 
@@ -16,23 +19,23 @@ public final class JavaField {
         }
     }
 
-    private final JavaNormalClass mClass;
-    private final JavaVariable mVariable;
+    private final JavaFieldReference mReference;
     private final int mModifiers;
+    private final JavaExpression mInitialValueExpression;
 
-    JavaField(JavaNormalClass javaClass, JavaVariable variable, int modifiers) {
-        ensureNonNull(javaClass, variable);
-        mClass = javaClass;
-        mVariable = variable;
+    JavaField(JavaFieldReference reference, int modifiers, JavaExpression initialValueExpression) {
+        ensureNonNull(reference);
+        mReference = reference;
         mModifiers = modifiers;
+        mInitialValueExpression = initialValueExpression;
     }
 
     public String getName() {
-        return mVariable.getName();
+        return mReference.getName();
     }
 
     public JavaType getType() {
-        return mVariable.getType();
+        return mReference.getType();
     }
 
     public boolean isPublic() {
@@ -55,16 +58,20 @@ public final class JavaField {
         return (mModifiers & Modifiers.FINAL) != 0;
     }
 
+    public JavaExpression getInitialValueExpression() {
+        return mInitialValueExpression;
+    }
+
     @Override
     public int hashCode() {
-        return mVariable.hashCode();
+        return mReference.hashCode();
     }
 
     @Override
     public boolean equals(Object obj) {
         return this == obj || obj instanceof JavaField that &&
-                mClass.equals(that.mClass) &&
-                mVariable.equals(that.mVariable) &&
-                mModifiers == that.mModifiers;
+                mReference.equals(that.mReference) &&
+                mModifiers == that.mModifiers &&
+                Objects.equals(mInitialValueExpression, that.mInitialValueExpression);
     }
 }
